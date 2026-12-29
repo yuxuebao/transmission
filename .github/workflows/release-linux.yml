@@ -1,0 +1,180 @@
+name: Release (Linux)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v4.2.0-dev)'
+        required: true
+        default: 'v4.2.0-dev'
+      prerelease:
+        description: 'Mark the release as a pre-release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-linux-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    name: Build Ubuntu 24.04 (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Show Configuration
+        run: |
+          echo "tag=$RELEASE_TAG"
+          cat /etc/os-release
+
+      - name: Get Source
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Get Dependencies
+        uses: ./.github/actions/install-deps
+        with:
+          compiler: clang
+          enable-gtk: gtk3
+          enable-qt: qt6
+          use-sudo: true
+
+      - name: Get Systemd Development Headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsystemd-dev
+
+      - name: Resolve Version
+        id: version
+        run: |
+          version="${RELEASE_TAG#v}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure
+        run: |
+          cmake \
+            -S . \
+            -B obj \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER='clang++' \
+            -DCMAKE_C_COMPILER='clang' \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DENABLE_CLI=ON \
+            -DENABLE_DAEMON=ON \
+            -DENABLE_GTK=ON \
+            -DENABLE_MAC=OFF \
+            -DENABLE_QT=ON \
+            -DENABLE_TESTS=OFF \
+            -DENABLE_UTILS=ON \
+            -DREBUILD_WEB=OFF \
+            -DENABLE_WERROR=ON \
+            -DRUN_CLANG_TIDY=OFF \
+            -DWITH_SYSTEMD=ON \
+            -DUSE_SYSTEM_DEFAULT=ON \
+            -DUSE_SYSTEM_DHT=OFF \
+            -DUSE_SYSTEM_SIGSLOT=OFF \
+            -DUSE_SYSTEM_SMALL=OFF \
+            -DUSE_SYSTEM_UTP=OFF \
+            -DUSE_SYSTEM_WIDE_INTEGER=OFF
+
+      - name: Build
+        run: cmake --build obj --config Release
+
+      - name: Install
+        run: DESTDIR="$PWD/stage" cmake --install obj --strip
+
+      - name: Package
+        run: |
+          bash release/linux/build-deb.sh \
+            "$PWD/stage" \
+            "${{ steps.version.outputs.version }}" \
+            "${{ matrix.arch }}" \
+            "$PWD/dist"
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/*
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download Artifacts
+        uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS
+
+      - name: Create or Update Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || 'false' }}
+        run: |
+          set -euo pipefail
+
+          tag="$RELEASE_TAG"
+          version="${tag#v}"
+
+          prerelease_args=()
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$PRERELEASE_INPUT" == "true" ]]; then
+              prerelease_args=(--prerelease)
+            fi
+          elif [[ "$version" == *-* ]]; then
+            prerelease_args=(--prerelease)
+          fi
+
+          notes=$(cat <<EOF
+          Ubuntu 24.04 packages built from \`${GITHUB_SHA}\`.
+
+          ### Assets
+          - \`transmission_${version}_amd64.deb\` / \`transmission_${version}_arm64.deb\` — install with \`sudo apt install ./transmission_${version}_<arch>.deb\`
+          - \`transmission-${version}-ubuntu-24.04-amd64.tar.gz\` / \`transmission-${version}-ubuntu-24.04-arm64.tar.gz\` — portable install tree, extract with \`sudo tar -C / --strip-components=1 -xzf transmission-${version}-ubuntu-24.04-<arch>.tar.gz\`
+          - \`SHA256SUMS\` — checksums for all assets
+
+          The package contains transmission-daemon, transmission-cli, the
+          transmission-* utilities, the GTK and Qt desktop clients, the web UI,
+          the systemd unit, desktop entries, and icons.
+          EOF
+          )
+
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" "${prerelease_args[@]}" --notes "$notes"
+          else
+            target_args=()
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+              target_args=(--target "$GITHUB_SHA")
+            fi
+            gh release create "$tag" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              "${target_args[@]}" \
+              --title "Transmission ${version} (Ubuntu 24.04 Linux)" \
+              --notes "$notes" \
+              "${prerelease_args[@]}"
+          fi
