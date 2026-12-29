@@ -107,13 +107,13 @@ jobs:
             "$PWD/stage" \
             "${{ steps.version.outputs.version }}" \
             "${{ matrix.arch }}" \
-            "$PWD/dist"
+            "$PWD/artifacts"
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v6
         with:
           name: linux-${{ matrix.arch }}
-          path: dist/*
+          path: artifacts/*
 
   release:
     name: Publish GitHub Release
@@ -123,11 +123,11 @@ jobs:
       - name: Download Artifacts
         uses: actions/download-artifact@v7
         with:
-          path: dist
+          path: artifacts
           merge-multiple: true
 
       - name: Generate Checksums
-        working-directory: dist
+        working-directory: artifacts
         run: sha256sum * > SHA256SUMS
 
       - name: Create or Update Release
@@ -164,14 +164,14 @@ jobs:
           )
 
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$tag" artifacts/* --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" "${prerelease_args[@]}" --notes "$notes"
           else
             target_args=()
             if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
               target_args=(--target "$GITHUB_SHA")
             fi
-            gh release create "$tag" dist/* \
+            gh release create "$tag" artifacts/* \
               --repo "$GITHUB_REPOSITORY" \
               "${target_args[@]}" \
               --title "Transmission ${version} (Ubuntu 24.04 Linux)" \
