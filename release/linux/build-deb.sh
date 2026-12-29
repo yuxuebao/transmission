@@ -132,23 +132,23 @@ mkdir -p "$WORK_ROOT/DEBIAN"
 if [[ "$VARIANT" == "daemon-cli" ]]; then
     PACKAGE=transmission-daemon-cli
     DEB="$OUTDIR/transmission-daemon-cli_${VERSION}_${ARCH}.deb"
-    TARBALL="$OUTDIR/transmission-daemon-cli-${VERSION}-ubuntu-24.04-${ARCH}.tar.gz"
-    TARBALL_PREFIX="transmission-daemon-cli-${VERSION}-ubuntu-24.04-${ARCH}"
-    DESCRIPTION_SHORT="Transmission BitTorrent client (daemon/CLI, Ubuntu 24.04 build)"
+    TARBALL="$OUTDIR/transmission-daemon-cli-${VERSION}-ubuntu-26.04-${ARCH}.tar.gz"
+    TARBALL_PREFIX="transmission-daemon-cli-${VERSION}-ubuntu-26.04-${ARCH}"
+    DESCRIPTION_SHORT="Transmission BitTorrent client (daemon/CLI, Ubuntu 26.04 build)"
     DESCRIPTION_LONG=" This package contains transmission-daemon, transmission-cli, the
  transmission-* command-line utilities, the web UI, and the systemd unit,
  without the GTK or Qt desktop clients, built from yuxuebao/transmission
- on Ubuntu 24.04."
+ on Ubuntu 26.04."
     CONFLICTS="transmission, transmission-daemon, transmission-cli, transmission-common"
 else
     PACKAGE=transmission
     DEB="$OUTDIR/transmission_${VERSION}_${ARCH}.deb"
-    TARBALL="$OUTDIR/transmission-${VERSION}-ubuntu-24.04-${ARCH}.tar.gz"
-    TARBALL_PREFIX="transmission-${VERSION}-ubuntu-24.04-${ARCH}"
-    DESCRIPTION_SHORT="Transmission BitTorrent client (Ubuntu 24.04 build)"
+    TARBALL="$OUTDIR/transmission-${VERSION}-ubuntu-26.04-${ARCH}.tar.gz"
+    TARBALL_PREFIX="transmission-${VERSION}-ubuntu-26.04-${ARCH}"
+    DESCRIPTION_SHORT="Transmission BitTorrent client (Ubuntu 26.04 build)"
     DESCRIPTION_LONG=" This package contains transmission-daemon, transmission-cli, the
  transmission-* utilities, and the GTK and Qt desktop clients, built
- from yuxuebao/transmission on Ubuntu 24.04."
+ from yuxuebao/transmission on Ubuntu 26.04."
     CONFLICTS="transmission-daemon-cli, transmission-daemon, transmission-cli, transmission-common, transmission-gtk, transmission-qt"
 fi
 

@@ -27,16 +27,16 @@ env:
 
 jobs:
   build:
-    name: Build Ubuntu 24.04 (${{ matrix.arch }})
+    name: Build Ubuntu 26.04 (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-24.04
+            runner: ubuntu-26.04
           - arch: arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     steps:
       - name: Show Configuration
         run: |
@@ -125,7 +125,7 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Download Artifacts
         uses: actions/download-artifact@v7
@@ -157,13 +157,13 @@ jobs:
           fi
 
           notes=$(cat <<EOF
-          Ubuntu 24.04 packages built from \`${GITHUB_SHA}\`.
+          Ubuntu 26.04 packages built from \`${GITHUB_SHA}\`.
 
           ### Assets
           - \`transmission_${version}_amd64.deb\` / \`transmission_${version}_arm64.deb\` — full package (daemon, CLI, web UI, GTK and Qt clients); install with \`sudo apt install ./transmission_${version}_<arch>.deb\`
           - \`transmission-daemon-cli_${version}_amd64.deb\` / \`transmission-daemon-cli_${version}_arm64.deb\` — daemon/CLI-only package (no GTK/Qt dependencies); install with \`sudo apt install ./transmission-daemon-cli_${version}_<arch>.deb\`
-          - \`transmission-${version}-ubuntu-24.04-amd64.tar.gz\` / \`transmission-${version}-ubuntu-24.04-arm64.tar.gz\` — portable install tree for the full package, extract with \`sudo tar -C / --strip-components=1 -xzf transmission-${version}-ubuntu-24.04-<arch>.tar.gz\`
-          - \`transmission-daemon-cli-${version}-ubuntu-24.04-amd64.tar.gz\` / \`transmission-daemon-cli-${version}-ubuntu-24.04-arm64.tar.gz\` — portable install tree for the daemon/CLI package, extract with \`sudo tar -C / --strip-components=1 -xzf transmission-daemon-cli-${version}-ubuntu-24.04-<arch>.tar.gz\`
+          - \`transmission-${version}-ubuntu-26.04-amd64.tar.gz\` / \`transmission-${version}-ubuntu-26.04-arm64.tar.gz\` — portable install tree for the full package, extract with \`sudo tar -C / --strip-components=1 -xzf transmission-${version}-ubuntu-26.04-<arch>.tar.gz\`
+          - \`transmission-daemon-cli-${version}-ubuntu-26.04-amd64.tar.gz\` / \`transmission-daemon-cli-${version}-ubuntu-26.04-arm64.tar.gz\` — portable install tree for the daemon/CLI package, extract with \`sudo tar -C / --strip-components=1 -xzf transmission-daemon-cli-${version}-ubuntu-26.04-<arch>.tar.gz\`
           - \`SHA256SUMS\` — checksums for all assets
 
           The full package contains transmission-daemon, transmission-cli, the
@@ -187,7 +187,7 @@ jobs:
             gh release create "$tag" artifacts/* \
               --repo "$GITHUB_REPOSITORY" \
               "${target_args[@]}" \
-              --title "Transmission ${version} (Ubuntu 24.04 Linux)" \
+              --title "Transmission ${version} (Ubuntu 26.04 Linux)" \
               --notes "$notes" \
               "${prerelease_args[@]}"
           fi
