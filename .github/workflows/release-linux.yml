@@ -90,6 +90,7 @@ jobs:
             -DWITH_SYSTEMD=ON \
             -DUSE_SYSTEM_DEFAULT=ON \
             -DUSE_SYSTEM_DHT=OFF \
+            -DUSE_SYSTEM_FMT=OFF \
             -DUSE_SYSTEM_SIGSLOT=OFF \
             -DUSE_SYSTEM_SMALL=OFF \
             -DUSE_SYSTEM_UTP=OFF \

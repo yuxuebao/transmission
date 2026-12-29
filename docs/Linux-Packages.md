@@ -1,6 +1,6 @@
 # Linux Packages (yuxuebao/transmission)
 
-This fork builds Ubuntu 26.04 `.deb` packages and portable tarballs for `amd64` and `arm64` via the `Release (Linux)` GitHub Actions workflow (`.github/workflows/release-linux.yml`). The `Sanity` workflow (`.github/workflows/actions.yml`) runs Linux, BSD, and Android CI jobs only; macOS and Windows CI jobs have been removed.
+This fork builds Ubuntu 26.04 `.deb` packages and portable tarballs for `amd64` and `arm64` via the `Release (Linux)` GitHub Actions workflow (`.github/workflows/release-linux.yml`). The `Sanity` workflow (`.github/workflows/actions.yml`) runs Linux CI jobs only; macOS, Windows, BSD, and Android CI jobs have been removed.
 
 ## Variants
 

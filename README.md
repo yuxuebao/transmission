@@ -87,4 +87,4 @@ See [language translations](docs/Translating.md).
 
 ## Linux builds in this fork
 
-This fork's CI builds Linux (and BSD/Android) targets and publishes Ubuntu 26.04 `.deb` packages and portable tarballs for `amd64` and `arm64`; macOS and Windows CI jobs are not run. See [Linux packages](docs/Linux-Packages.md) for installation details.
+This fork's CI builds Linux targets only and publishes Ubuntu 26.04 `.deb` packages and portable tarballs for `amd64` and `arm64`; macOS, Windows, BSD, and Android CI jobs are not run. See [Linux packages](docs/Linux-Packages.md) for installation details.
