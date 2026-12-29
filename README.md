@@ -85,17 +85,6 @@ If for some reason you are unwilling or unable to do so, there is a shell script
 
 See [language translations](docs/Translating.md).
 
-## Sponsors
+## Linux builds in this fork
 
-<table>
- <tbody>
-  <tr>
-   <td align="center"><img alt="[MacStadium]" src="https://uploads-ssl.webflow.com/5ac3c046c82724970fc60918/5c019d917bba312af7553b49_MacStadium-developerlogo.png" height="30"/></td>
-   <td>macOS CI builds are running on a M1 Mac Mini provided by <a href="https://www.macstadium.com/company/opensource">MacStadium</a></td>
-  </tr>
-  <tr>
-   <td align="center"><img alt="[SignPath]" src="https://avatars.githubusercontent.com/u/34448643" height="30"/></td>
-   <td>Free code signing on Windows provided by <a href="https://signpath.io/?utm_source=foundation&utm_medium=github&utm_campaign=transmission">SignPath.io</a>, certificate by <a href="https://signpath.org/?utm_source=foundation&utm_medium=github&utm_campaign=transmission">SignPath Foundation</a></td>
-  </tr>
- </tbody>
-</table>
+This fork's CI builds Linux (and BSD/Android) targets and publishes Ubuntu 26.04 `.deb` packages and portable tarballs for `amd64` and `arm64`; macOS and Windows CI jobs are not run. See [Linux packages](docs/Linux-Packages.md) for installation details.

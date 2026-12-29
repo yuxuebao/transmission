@@ -140,6 +140,7 @@ if [[ "$VARIANT" == "daemon-cli" ]]; then
  without the GTK or Qt desktop clients, built from yuxuebao/transmission
  on Ubuntu 26.04."
     CONFLICTS="transmission, transmission-daemon, transmission-cli, transmission-common"
+    PROVIDES="transmission-daemon, transmission-cli, transmission-common"
 else
     PACKAGE=transmission
     DEB="$OUTDIR/transmission_${VERSION}_${ARCH}.deb"
@@ -150,6 +151,7 @@ else
  transmission-* utilities, and the GTK and Qt desktop clients, built
  from yuxuebao/transmission on Ubuntu 26.04."
     CONFLICTS="transmission-daemon-cli, transmission-daemon, transmission-cli, transmission-common, transmission-gtk, transmission-qt"
+    PROVIDES="transmission-daemon, transmission-cli, transmission-common, transmission-gtk, transmission-qt"
 fi
 
 cat > "$WORK_ROOT/DEBIAN/control" <<EOF
@@ -159,6 +161,7 @@ Architecture: $ARCH
 Maintainer: yuxuebao <yuxuebao@users.noreply.github.com>
 Installed-Size: $INSTALLED_SIZE
 Depends: $DEPENDS, adduser
+Provides: $PROVIDES
 Conflicts: $CONFLICTS
 Replaces: $CONFLICTS
 Section: net

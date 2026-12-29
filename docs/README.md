@@ -30,6 +30,7 @@ Much of this documentation is out-of-date or could be improved. Pull requests ar
  * [Extending Transmission using scripts](./Scripts.md)
  * [Blocklists](./Blocklists.md)
  * [How to build Transmission](Building-Transmission.md)
+ * [Linux packages (Ubuntu 26.04 .deb and portable tarballs)](Linux-Packages.md)
  * [RPC protocol specification](rpc-spec.md)
  * [Transmission's Peer ID and User-Agent headers](Peer-ID-and-User-Agent.md)
  * [Peer status text explained](Peer-Status-Text.md)

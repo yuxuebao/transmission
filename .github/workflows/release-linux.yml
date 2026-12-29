@@ -173,6 +173,20 @@ jobs:
           The daemon/CLI package contains transmission-daemon, transmission-cli,
           the transmission-* command-line utilities, the web UI, and the systemd
           unit, without the GTK or Qt desktop clients or their dependencies.
+
+          ### Portable tarball setup
+          The .deb packages create the \`transmission\` system user/group and the
+          \`/var/lib/transmission-daemon\` data directory in \`postinst\`. Tarballs
+          do not run \`postinst\`, so before starting \`transmission-daemon.service\`
+          (which runs as \`User=transmission\`), create the account and directory:
+
+          \`\`\`bash
+          sudo adduser --system --group --home /var/lib/transmission-daemon --no-create-home --quiet transmission
+          sudo install -d -o transmission -g transmission -m 750 /var/lib/transmission-daemon
+          sudo systemctl daemon-reload
+          \`\`\`
+
+          See [Linux packages](https://github.com/yuxuebao/transmission/blob/main/docs/Linux-Packages.md) for details.
           EOF
           )
 
