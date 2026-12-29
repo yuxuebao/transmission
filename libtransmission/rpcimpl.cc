@@ -2223,6 +2223,17 @@ using SessionAccessors = std::pair<SessionGetter, SessionSetter>;
     map.try_emplace(TR_KEY_config_dir, [](tr_session const& src) -> tr_variant { return src.configDir(); }, nullptr);
 
     map.try_emplace(
+        TR_KEY_default_download_largest_file,
+        [](tr_session const& src) -> tr_variant { return src.default_download_largest_file(); },
+        [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+        {
+            if (auto const val = src.value_if<bool>())
+            {
+                tgt.set_default_download_largest_file(*val);
+            }
+        });
+
+    map.try_emplace(
         TR_KEY_default_trackers,
         [](tr_session const& src) -> tr_variant { return src.defaultTrackersStr(); },
         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)

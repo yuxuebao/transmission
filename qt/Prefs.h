@@ -207,6 +207,7 @@ private:
     int alt_speed_limit_time_day_ = 0;
     bool blocklist_enabled_ = false;
     QString blocklist_url_;
+    bool default_download_largest_file_ = true;
     QString default_trackers_;
     int dspeed_ = 0;
     bool dspeed_enabled_ = false;
@@ -304,6 +305,7 @@ public:
         Field<&Prefs::alt_speed_limit_time_day_>{ TR_KEY_alt_speed_time_day },
         Field<&Prefs::blocklist_enabled_>{ TR_KEY_blocklist_enabled },
         Field<&Prefs::blocklist_url_>{ TR_KEY_blocklist_url },
+        Field<&Prefs::default_download_largest_file_>{ TR_KEY_default_download_largest_file },
         Field<&Prefs::default_trackers_>{ TR_KEY_default_trackers },
         Field<&Prefs::dspeed_>{ TR_KEY_speed_limit_down },
         Field<&Prefs::dspeed_enabled_>{ TR_KEY_speed_limit_down_enabled },
@@ -357,7 +359,7 @@ private:
         int type;
     };
 
-    static auto constexpr Items = std::array<PrefItem, 94>{ {
+    static auto constexpr Items = std::array<PrefItem, 95>{ {
         { .key = TR_KEY_show_options_window, .type = QMetaType::Bool },
         { .key = TR_KEY_open_dialog_dir, .type = QMetaType::QString },
         { .key = TR_KEY_inhibit_desktop_hibernation, .type = QMetaType::Bool },
@@ -407,6 +409,7 @@ private:
         { .key = TR_KEY_alt_speed_time_day, .type = QMetaType::Int },
         { .key = TR_KEY_blocklist_enabled, .type = QMetaType::Bool },
         { .key = TR_KEY_blocklist_url, .type = QMetaType::QString },
+        { .key = TR_KEY_default_download_largest_file, .type = QMetaType::Bool },
         { .key = TR_KEY_default_trackers, .type = QMetaType::QString },
         { .key = TR_KEY_speed_limit_down, .type = QMetaType::Int },
         { .key = TR_KEY_speed_limit_down_enabled, .type = QMetaType::Bool },

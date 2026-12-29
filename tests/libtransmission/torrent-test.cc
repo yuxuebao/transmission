@@ -229,3 +229,160 @@ TEST_F(TorrentTest, statAsyncIgnoresAnEmptyCallback)
     tr_logSetQueueEnabled(false);
     tr_logSetLevel(old_level);
 }
+
+TEST_F(TorrentTest, defaultDownloadLargestFile)
+{
+    auto* const tor = zeroTorrentInit(ZeroTorrentState::NoFiles, false);
+    ASSERT_NE(nullptr, tor);
+    ASSERT_EQ(3U, tor->file_count());
+    EXPECT_TRUE(tor->file_is_wanted(0));
+    EXPECT_FALSE(tor->file_is_wanted(1));
+    EXPECT_FALSE(tor->file_is_wanted(2));
+    EXPECT_EQ(1048576U, tor->size_when_done());
+    EXPECT_EQ(1048576U, tr_torrentStat(tor).size_when_done);
+    tr_torrentRemove(tor, false);
+}
+
+TEST_F(TorrentTest, defaultDownloadLargestFileCanBeDisabled)
+{
+    session_->set_default_download_largest_file(false);
+
+    auto* const tor = zeroTorrentInit(ZeroTorrentState::NoFiles, false);
+    ASSERT_NE(nullptr, tor);
+    ASSERT_EQ(3U, tor->file_count());
+    EXPECT_TRUE(tor->file_is_wanted(0));
+    EXPECT_TRUE(tor->file_is_wanted(1));
+    EXPECT_TRUE(tor->file_is_wanted(2));
+    EXPECT_EQ(tor->total_size(), tor->size_when_done());
+    tr_torrentRemove(tor, false);
+}
+
+TEST_F(TorrentTest, explicitFileSelectionOverridesDefaultLargestFile)
+{
+    auto* const tor = zeroTorrentInit(
+        ZeroTorrentState::NoFiles,
+        false,
+        [](tr_ctor* const ctor)
+        {
+            auto const unwanted = std::array<tr_file_index_t, 2>{ 0U, 2U };
+            ctor->set_files_wanted(std::data(unwanted), 2U, false);
+        });
+    ASSERT_NE(nullptr, tor);
+    ASSERT_EQ(3U, tor->file_count());
+    EXPECT_FALSE(tor->file_is_wanted(0));
+    EXPECT_TRUE(tor->file_is_wanted(1));
+    EXPECT_FALSE(tor->file_is_wanted(2));
+    EXPECT_EQ(4096U + 512U, tor->size_when_done());
+    tr_torrentRemove(tor, false);
+}
+
+TEST_F(TorrentTest, emptyFilesWantedOverridesDefaultLargestFile)
+{
+    auto* const tor = zeroTorrentInit(
+        ZeroTorrentState::NoFiles,
+        false,
+        [](tr_ctor* const ctor)
+        {
+            auto const dummy = tr_file_index_t{ 0U };
+            ctor->set_files_wanted(&dummy, 0U, true);
+        });
+    ASSERT_NE(nullptr, tor);
+    ASSERT_EQ(3U, tor->file_count());
+    EXPECT_TRUE(tor->file_is_wanted(0));
+    EXPECT_TRUE(tor->file_is_wanted(1));
+    EXPECT_TRUE(tor->file_is_wanted(2));
+    EXPECT_EQ(tor->total_size(), tor->size_when_done());
+    tr_torrentRemove(tor, false);
+}
+
+TEST_F(TorrentTest, singleFileTorrentRemainsWanted)
+{
+    auto* const ctor = tr_ctorNew(session_);
+    auto const filename = std::string{ LIBTRANSMISSION_TEST_ASSETS_DIR } + "/Android-x86 8.1 r6 iso.torrent";
+    ASSERT_TRUE(ctor->set_metainfo_from_file(filename));
+    tr_ctorSetPaused(ctor, TR_FORCE, true);
+    auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
+    tr_ctorFree(ctor);
+    ASSERT_NE(nullptr, tor);
+    ASSERT_EQ(1U, tor->file_count());
+    EXPECT_TRUE(tor->file_is_wanted(0));
+    EXPECT_EQ(tor->total_size(), tor->size_when_done());
+    tr_torrentRemove(tor, false);
+}
+
+TEST_F(TorrentTest, defaultDownloadLargestFilePicksFirstOnTie)
+{
+    static auto constexpr BencBase64 =
+        "ZDQ6aW5mb2Q1OmZpbGVzbGQ2Omxlbmd0aGkxMGU0OnBhdGhsMTphZWVkNjpsZW5ndGhpMTBlNDpwYXRobDE6YmVlZTQ6bmFtZTE6eDEyOnBpZWNlIGxlbmd0aGkxNjM4NGU2OnBpZWNlczIwOjAxMjM0NTY3ODkwMTIzNDU2Nzg5ZWU=";
+    auto const benc = tr_base64_decode(BencBase64);
+
+    auto* const ctor = tr_ctorNew(session_);
+    auto error = tr_error{};
+    ASSERT_TRUE(tr_ctorSetMetainfo(ctor, std::data(benc), std::size(benc), &error));
+    EXPECT_FALSE(error) << error;
+    tr_ctorSetPaused(ctor, TR_FORCE, true);
+    auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
+    tr_ctorFree(ctor);
+    ASSERT_NE(nullptr, tor);
+    ASSERT_EQ(2U, tor->file_count());
+    EXPECT_TRUE(tor->file_is_wanted(0));
+    EXPECT_FALSE(tor->file_is_wanted(1));
+    EXPECT_EQ(20U, tor->size_when_done());
+    tr_torrentRemove(tor, false);
+}
+
+TEST_F(TorrentTest, resumePreservesFileSelectionOverDefaultLargestFile)
+{
+    auto* const tor = zeroTorrentInit(ZeroTorrentState::NoFiles, false);
+    ASSERT_NE(nullptr, tor);
+    ASSERT_TRUE(tor->file_is_wanted(0));
+
+    auto const unwanted = std::array<tr_file_index_t, 2>{ 0U, 2U };
+    auto const wanted = std::array<tr_file_index_t, 1>{ 1U };
+    tor->set_files_wanted(std::data(unwanted), 2U, false);
+    tor->set_files_wanted(std::data(wanted), 1U, true);
+    EXPECT_FALSE(tor->file_is_wanted(0));
+    EXPECT_TRUE(tor->file_is_wanted(1));
+    EXPECT_FALSE(tor->file_is_wanted(2));
+    tor->save_resume_file();
+
+    auto const hash = tor->info_hash();
+    closeSession();
+
+    session_ = tr_sessionInit(sandboxDir(), false, *settings());
+    auto* const ctor = tr_ctorNew(session_);
+    ctor->set_paused(TR_FORCE, true);
+    ASSERT_EQ(1U, tr_sessionLoadTorrents(session_, ctor));
+    tr_ctorFree(ctor);
+
+    auto* const reloaded = session_->torrents().get(hash);
+    ASSERT_NE(nullptr, reloaded);
+    EXPECT_FALSE(reloaded->file_is_wanted(0));
+    EXPECT_TRUE(reloaded->file_is_wanted(1));
+    EXPECT_FALSE(reloaded->file_is_wanted(2));
+    EXPECT_EQ(4096U + 512U, reloaded->size_when_done());
+}
+
+TEST_F(TorrentTest, defaultDownloadLargestFilePersistsAcrossRestart)
+{
+    auto* const tor = zeroTorrentInit(ZeroTorrentState::NoFiles, false);
+    ASSERT_NE(nullptr, tor);
+    ASSERT_TRUE(tor->file_is_wanted(0));
+    ASSERT_FALSE(tor->file_is_wanted(1));
+
+    auto const hash = tor->info_hash();
+    closeSession();
+
+    session_ = tr_sessionInit(sandboxDir(), false, *settings());
+    auto* const ctor = tr_ctorNew(session_);
+    ctor->set_paused(TR_FORCE, true);
+    ASSERT_EQ(1U, tr_sessionLoadTorrents(session_, ctor));
+    tr_ctorFree(ctor);
+
+    auto* const reloaded = session_->torrents().get(hash);
+    ASSERT_NE(nullptr, reloaded);
+    EXPECT_TRUE(reloaded->file_is_wanted(0));
+    EXPECT_FALSE(reloaded->file_is_wanted(1));
+    EXPECT_FALSE(reloaded->file_is_wanted(2));
+    EXPECT_EQ(1048576U, reloaded->size_when_done());
+}

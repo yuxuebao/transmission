@@ -615,6 +615,7 @@ TEST_F(RpcTest, sessionGet)
         TR_KEY_blocklist_url,
         TR_KEY_cache_size_mib,
         TR_KEY_config_dir,
+        TR_KEY_default_download_largest_file,
         TR_KEY_default_trackers,
         TR_KEY_dht_enabled,
         TR_KEY_download_dir,
@@ -972,5 +973,146 @@ TEST_F(RpcTest, DISABLED_wellFormedLegacyFreeSpace)
     EXPECT_EQ(Expected, actual);
 }
 } // namespace free_space_test
+
+TEST_F(RpcTest, sessionDefaultDownloadLargestFile)
+{
+    auto request_map = tr_variant::Map{ 3U };
+    request_map.try_emplace(TR_KEY_jsonrpc, JsonRpc::Version);
+    request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_session_get));
+    request_map.try_emplace(TR_KEY_id, 1);
+
+    auto params = tr_variant::Map{ 1U };
+    auto fields = tr_variant::Vector{};
+    fields.emplace_back(tr_quark_get_string_view(TR_KEY_default_download_largest_file));
+    params.try_emplace(TR_KEY_fields, std::move(fields));
+    request_map.try_emplace(TR_KEY_params, std::move(params));
+
+    auto request = tr_variant{ std::move(request_map) };
+    auto response = tr_variant{};
+    tr_rpc_request_exec(session_, request, [&response](tr_variant&& resp) { response = std::move(resp); });
+
+    auto* response_map = response.get_if<tr_variant::Map>();
+    ASSERT_NE(response_map, nullptr);
+    auto* result = response_map->find_if<tr_variant::Map>(TR_KEY_result);
+    ASSERT_NE(result, nullptr);
+    auto const default_value = result->value_if<bool>(TR_KEY_default_download_largest_file);
+    ASSERT_TRUE(default_value);
+    EXPECT_TRUE(*default_value);
+
+    request_map = tr_variant::Map{ 3U };
+    request_map.try_emplace(TR_KEY_jsonrpc, JsonRpc::Version);
+    request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_session_set));
+    request_map.try_emplace(TR_KEY_id, 2);
+
+    params = tr_variant::Map{ 1U };
+    params.try_emplace(TR_KEY_default_download_largest_file, false);
+    request_map.try_emplace(TR_KEY_params, std::move(params));
+
+    request = tr_variant{ std::move(request_map) };
+    response = tr_variant{};
+    tr_rpc_request_exec(session_, request, [&response](tr_variant&& resp) { response = std::move(resp); });
+
+    response_map = response.get_if<tr_variant::Map>();
+    ASSERT_NE(response_map, nullptr);
+    EXPECT_NE(response_map->find_if<tr_variant::Map>(TR_KEY_result), nullptr);
+    EXPECT_EQ(response_map->find(TR_KEY_error), std::end(*response_map));
+    EXPECT_FALSE(session_->default_download_largest_file());
+}
+
+namespace
+{
+[[nodiscard]] tr_torrent* rpcAddZeroTorrent(
+    tr_session* const session,
+    std::string_view const metainfo_base64,
+    tr_variant::Map const& extra_params)
+{
+    auto params = tr_variant::Map{ 2U + std::size(extra_params) };
+    params.try_emplace(TR_KEY_metainfo, metainfo_base64);
+    params.try_emplace(TR_KEY_paused, true);
+    for (auto const& [key, value] : extra_params)
+    {
+        params.insert_or_assign(key, value.clone());
+    }
+
+    auto request_map = tr_variant::Map{ 4U };
+    request_map.try_emplace(TR_KEY_jsonrpc, JsonRpc::Version);
+    request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_torrent_add));
+    request_map.try_emplace(TR_KEY_id, 1);
+    request_map.try_emplace(TR_KEY_params, std::move(params));
+
+    auto request = tr_variant{ std::move(request_map) };
+    auto promise = std::promise<tr_variant>{};
+    auto future = promise.get_future();
+    tr_rpc_request_exec(session, request, [&promise](tr_variant&& resp) { promise.set_value(std::move(resp)); });
+    auto const response = future.get();
+
+    auto const* const response_map = response.get_if<tr_variant::Map>();
+    if (response_map == nullptr)
+    {
+        return nullptr;
+    }
+    auto const* const result = response_map->find_if<tr_variant::Map>(TR_KEY_result);
+    if (result == nullptr)
+    {
+        return nullptr;
+    }
+    auto const* const added = result->find_if<tr_variant::Map>(TR_KEY_torrent_added);
+    if (added == nullptr)
+    {
+        return nullptr;
+    }
+    auto const id = added->value_if<int64_t>(TR_KEY_id);
+    if (!id)
+    {
+        return nullptr;
+    }
+    return session->torrents().get(static_cast<tr_torrent_id_t>(*id));
+}
+} // namespace
+
+TEST_F(RpcTest, torrentAddDefaultDownloadLargestFile)
+{
+    auto* const tor = rpcAddZeroTorrent(session_, zeroTorrentBencBase64(), {});
+    ASSERT_NE(nullptr, tor);
+    ASSERT_EQ(3U, tor->file_count());
+    EXPECT_TRUE(tor->file_is_wanted(0));
+    EXPECT_FALSE(tor->file_is_wanted(1));
+    EXPECT_FALSE(tor->file_is_wanted(2));
+    EXPECT_EQ(1048576U, tor->size_when_done());
+    tr_torrentRemove(tor, false);
+}
+
+TEST_F(RpcTest, torrentAddExplicitFilesOverrideDefaultLargestFile)
+{
+    auto extra = tr_variant::Map{ 1U };
+    auto unwanted = tr_variant::Vector{};
+    unwanted.emplace_back(0);
+    unwanted.emplace_back(2);
+    extra.try_emplace(TR_KEY_files_unwanted, std::move(unwanted));
+
+    auto* const tor = rpcAddZeroTorrent(session_, zeroTorrentBencBase64(), extra);
+    ASSERT_NE(nullptr, tor);
+    ASSERT_EQ(3U, tor->file_count());
+    EXPECT_FALSE(tor->file_is_wanted(0));
+    EXPECT_TRUE(tor->file_is_wanted(1));
+    EXPECT_FALSE(tor->file_is_wanted(2));
+    EXPECT_EQ(4096U + 512U, tor->size_when_done());
+    tr_torrentRemove(tor, false);
+}
+
+TEST_F(RpcTest, torrentAddEmptyFilesWantedOverridesDefaultLargestFile)
+{
+    auto extra = tr_variant::Map{ 1U };
+    extra.try_emplace(TR_KEY_files_wanted, tr_variant::Vector{});
+
+    auto* const tor = rpcAddZeroTorrent(session_, zeroTorrentBencBase64(), extra);
+    ASSERT_NE(nullptr, tor);
+    ASSERT_EQ(3U, tor->file_count());
+    EXPECT_TRUE(tor->file_is_wanted(0));
+    EXPECT_TRUE(tor->file_is_wanted(1));
+    EXPECT_TRUE(tor->file_is_wanted(2));
+    EXPECT_EQ(tor->total_size(), tor->size_when_done());
+    tr_torrentRemove(tor, false);
+}
 
 } // namespace tr::test

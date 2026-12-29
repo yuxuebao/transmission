@@ -68,6 +68,7 @@ bool Prefs::isCore(tr_quark const key)
     case TR_KEY_alt_speed_time_day:
     case TR_KEY_blocklist_enabled:
     case TR_KEY_blocklist_url:
+    case TR_KEY_default_download_largest_file:
     case TR_KEY_default_trackers:
     case TR_KEY_speed_limit_down:
     case TR_KEY_speed_limit_down_enabled:

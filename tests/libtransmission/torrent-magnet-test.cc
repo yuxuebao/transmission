@@ -3,6 +3,7 @@
 // or any future license endorsed by Mnemosyne LLC.
 // License text can be found in the licenses/ folder.
 
+#include <array>
 #include <cstddef> // size_t
 #include <cstdint> // int64_t
 #include <future>
@@ -31,6 +32,23 @@ namespace tr::test
 {
 
 using TorrentMagnetTest = SessionTest;
+
+static auto constexpr ZeroTorrentInfoDictBase64 =
+    "ZDU6ZmlsZXNsZDY6bGVuZ3RoaTEwNDg1NzZlNDpwYXRobDc6MTA0ODU3NmVlZDY6bGVuZ3RoaTQw"
+    "OTZlNDpwYXRobDQ6NDA5NmVlZDY6bGVuZ3RoaTUxMmU0OnBhdGhsMzo1MTJlZWU0Om5hbWUyNDpm"
+    "aWxlcy1maWxsZWQtd2l0aC16ZXJvZXMxMjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXM2NjA6"
+    "UYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv1726aj/wpP"
+    "1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv1726aj"
+    "/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv17"
+    "26aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGEx"
+    "Uv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJ"
+    "tGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GI"
+    "QxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZC"
+    "S1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8K"
+    "T9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9um"
+    "o/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9"
+    "e9umo/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRh"
+    "MVL9e9umo/8KT9ZCSzpX+QPk899JzAVbjTNoaVd8IP9dNzpwcml2YXRlaTBlZQ==";
 
 TEST_F(TorrentMagnetTest, getMetadataPiece)
 {
@@ -66,28 +84,11 @@ TEST_F(TorrentMagnetTest, getMetadataPiece)
 
 TEST_F(TorrentMagnetTest, setMetadataPiece)
 {
-    static auto constexpr InfoDictBase64 =
-        "ZDU6ZmlsZXNsZDY6bGVuZ3RoaTEwNDg1NzZlNDpwYXRobDc6MTA0ODU3NmVlZDY6bGVuZ3RoaTQw"
-        "OTZlNDpwYXRobDQ6NDA5NmVlZDY6bGVuZ3RoaTUxMmU0OnBhdGhsMzo1MTJlZWU0Om5hbWUyNDpm"
-        "aWxlcy1maWxsZWQtd2l0aC16ZXJvZXMxMjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXM2NjA6"
-        "UYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv1726aj/wpP"
-        "1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv1726aj"
-        "/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv17"
-        "26aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGEx"
-        "Uv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJ"
-        "tGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GI"
-        "QxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZC"
-        "S1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8K"
-        "T9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9um"
-        "o/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9"
-        "e9umo/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRh"
-        "MVL9e9umo/8KT9ZCSzpX+QPk899JzAVbjTNoaVd8IP9dNzpwcml2YXRlaTBlZQ==";
-
     auto* const tor = zeroTorrentMagnetInit();
     EXPECT_NE(nullptr, tor);
     EXPECT_FALSE(tor->has_metainfo());
 
-    auto const metainfo_benc = tr_base64_decode(InfoDictBase64);
+    auto const metainfo_benc = tr_base64_decode(ZeroTorrentInfoDictBase64);
     auto const metainfo_size = std::size(metainfo_benc);
     EXPECT_LE(metainfo_size, MetadataPieceSize);
     session_->run_in_session_thread(
@@ -220,6 +221,45 @@ TEST_F(TorrentMagnetTest, infoDictElsewhereInTheFileIsRefused)
 
     EXPECT_FALSE(tor->has_metainfo());
     EXPECT_FALSE(tr_sys_path_exists(tor->torrent_file()));
+}
+
+TEST_F(TorrentMagnetTest, defaultDownloadLargestFileAfterMetadataArrives)
+{
+    auto* const tor = zeroTorrentMagnetInit();
+    ASSERT_NE(nullptr, tor);
+    EXPECT_FALSE(tor->has_metainfo());
+
+    auto const metadata = tr_base64_decode(ZeroTorrentInfoDictBase64);
+    deliverMetadata(session_, tor, std::string_view{ std::data(metadata), std::size(metadata) });
+
+    EXPECT_TRUE(tor->has_metainfo());
+    ASSERT_EQ(3U, tor->file_count());
+    EXPECT_TRUE(tor->file_is_wanted(0));
+    EXPECT_FALSE(tor->file_is_wanted(1));
+    EXPECT_FALSE(tor->file_is_wanted(2));
+    EXPECT_EQ(1048576U, tor->size_when_done());
+}
+
+TEST_F(TorrentMagnetTest, explicitFileSelectionAfterMetadataArrives)
+{
+    static auto constexpr V1Hash = "fa5794674a18241bec985ddc3390e3cb171345e4";
+    auto* const ctor = tr_ctorNew(session_);
+    ASSERT_TRUE(ctor->set_metainfo_from_magnet_link(V1Hash));
+    auto const unwanted = std::array<tr_file_index_t, 1>{ 0U };
+    ctor->set_files_wanted(std::data(unwanted), 1U, false);
+    auto* const tor = addPausedTorrent(ctor);
+    ASSERT_NE(nullptr, tor);
+    EXPECT_FALSE(tor->has_metainfo());
+
+    auto const metadata = tr_base64_decode(ZeroTorrentInfoDictBase64);
+    deliverMetadata(session_, tor, std::string_view{ std::data(metadata), std::size(metadata) });
+
+    EXPECT_TRUE(tor->has_metainfo());
+    ASSERT_EQ(3U, tor->file_count());
+    EXPECT_FALSE(tor->file_is_wanted(0));
+    EXPECT_TRUE(tor->file_is_wanted(1));
+    EXPECT_TRUE(tor->file_is_wanted(2));
+    EXPECT_EQ(4096U + 512U, tor->size_when_done());
 }
 
 } // namespace tr::test

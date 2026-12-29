@@ -1321,6 +1321,9 @@ private:
 
     void init(tr_ctor const& ctor);
 
+    void apply_default_largest_file_wanted();
+    void apply_pending_file_selection();
+
     void on_metainfo_updated();
     void on_metainfo_completed();
     void on_have_all_metainfo();
@@ -1397,6 +1400,9 @@ private:
 
     tr_files_wanted files_wanted_{ &fpm_ };
     tr_file_priorities file_priorities_{ &fpm_ };
+    std::vector<tr_file_index_t> pending_files_wanted_;
+    std::vector<tr_file_index_t> pending_files_unwanted_;
+    bool pending_default_largest_file_ = false;
 
     /* If the initiator of the connection receives a handshake in which the
      * peer_id does not match the expected peerid, then the initiator is

@@ -119,6 +119,7 @@ auto constexpr MyStatic = std::array<std::string_view, TR_N_KEYS>{
     "dateCreated"sv, // rpc
     "date_created"sv, // rpc
     "default-trackers"sv, // daemon, rpc, tr_session::Settings
+    "default_download_largest_file"sv, // daemon, rpc, tr_session::Settings
     "default_trackers"sv, // daemon, rpc, tr_session::Settings
     "delete-local-data"sv, // rpc
     "delete_local_data"sv, // rpc

@@ -640,6 +640,16 @@ public:
         settings_.sequential_download = seq;
     }
 
+    [[nodiscard]] constexpr auto default_download_largest_file() const noexcept
+    {
+        return settings().default_download_largest_file;
+    }
+
+    constexpr void set_default_download_largest_file(bool enabled) noexcept
+    {
+        settings_.default_download_largest_file = enabled;
+    }
+
     // bandwidth
 
     [[nodiscard]] tr_bandwidth& getBandwidthGroup(std::string_view name);

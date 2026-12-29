@@ -77,6 +77,22 @@ public:
     {
         auto& indices = wanted ? wanted_ : unwanted_;
         indices.assign(files, files + n_files);
+        has_files_wanted_ = true;
+    }
+
+    [[nodiscard]] constexpr bool has_files_wanted() const noexcept
+    {
+        return has_files_wanted_;
+    }
+
+    [[nodiscard]] constexpr auto const& files_wanted() const noexcept
+    {
+        return wanted_;
+    }
+
+    [[nodiscard]] constexpr auto const& files_unwanted() const noexcept
+    {
+        return unwanted_;
     }
 
     void init_torrent_wanted(tr_torrent& tor) const;
@@ -260,4 +276,5 @@ private:
     tr_priority_t priority_ = TR_PRI_NORMAL;
 
     bool should_delete_source_file_ = false;
+    bool has_files_wanted_ = false;
 };

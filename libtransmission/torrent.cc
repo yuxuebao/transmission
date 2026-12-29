@@ -850,6 +850,61 @@ bool tr_torrent::is_new_torrent_a_seed()
     return ensure_piece_is_checked(0);
 }
 
+void tr_torrent::apply_default_largest_file_wanted()
+{
+    auto const n_files = file_count();
+    if (n_files <= 1U)
+    {
+        return;
+    }
+
+    auto largest_file = tr_file_index_t{ 0U };
+    auto largest_size = file_size(largest_file);
+    for (tr_file_index_t i = 1U; i < n_files; ++i)
+    {
+        if (auto const size = file_size(i); size > largest_size)
+        {
+            largest_size = size;
+            largest_file = i;
+        }
+    }
+
+    auto unwanted = std::vector<tr_file_index_t>{};
+    unwanted.reserve(n_files - 1U);
+    for (tr_file_index_t i = 0U; i < n_files; ++i)
+    {
+        if (i != largest_file)
+        {
+            unwanted.push_back(i);
+        }
+    }
+
+    init_files_wanted(std::data(unwanted), std::size(unwanted), false);
+    set_dirty();
+}
+
+void tr_torrent::apply_pending_file_selection()
+{
+    if (!std::empty(pending_files_unwanted_))
+    {
+        init_files_wanted(std::data(pending_files_unwanted_), std::size(pending_files_unwanted_), false);
+    }
+
+    if (!std::empty(pending_files_wanted_))
+    {
+        init_files_wanted(std::data(pending_files_wanted_), std::size(pending_files_wanted_), true);
+    }
+
+    if (pending_default_largest_file_)
+    {
+        apply_default_largest_file_wanted();
+    }
+
+    pending_files_wanted_.clear();
+    pending_files_unwanted_.clear();
+    pending_default_largest_file_ = false;
+}
+
 void tr_torrent::on_metainfo_updated()
 {
     completion_ = tr_completion{ this, &block_info() };
@@ -951,8 +1006,30 @@ void tr_torrent::init(tr_ctor const& ctor)
 
     completeness_ = completion_.status();
 
+    auto const file_path = store_file();
+
+    // if we don't have a local .torrent or .magnet file already,
+    // assume the torrent is new
+    bool const is_new_torrent = !tr_sys_path_exists(file_path);
+
     ctor.init_torrent_priorities(*this);
-    ctor.init_torrent_wanted(*this);
+
+    auto const has_resume_dnd = (loaded & tr_resume::Dnd) != 0;
+    if (has_metainfo())
+    {
+        ctor.init_torrent_wanted(*this);
+
+        if (is_new_torrent && !has_resume_dnd && !ctor.has_files_wanted() && session->default_download_largest_file())
+        {
+            apply_default_largest_file_wanted();
+        }
+    }
+    else
+    {
+        pending_files_wanted_ = ctor.files_wanted();
+        pending_files_unwanted_ = ctor.files_unwanted();
+        pending_default_largest_file_ = !has_resume_dnd && !ctor.has_files_wanted() && session->default_download_largest_file();
+    }
 
     refresh_current_dir();
 
@@ -984,12 +1061,6 @@ void tr_torrent::init(tr_ctor const& ctor)
         // has already looked for local data on the filesystem
         has_any_local_data = std::ranges::any_of(file_mtimes_, [](auto mtime) { return mtime > 0; });
     }
-
-    auto const file_path = store_file();
-
-    // if we don't have a local .torrent or .magnet file already,
-    // assume the torrent is new
-    bool const is_new_torrent = !tr_sys_path_exists(file_path);
 
     if (is_new_torrent)
     {
@@ -1044,6 +1115,7 @@ void tr_torrent::set_metainfo(tr_torrent_metainfo tm)
     TR_ASSERT(!has_metainfo());
     metainfo_ = std::move(tm);
     on_metainfo_updated();
+    apply_pending_file_selection();
 
     got_metainfo_(this);
     session->onMetadataCompleted(id());

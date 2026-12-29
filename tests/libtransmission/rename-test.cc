@@ -78,6 +78,7 @@ protected:
         auto error = tr_error{};
         EXPECT_TRUE(tr_ctorSetMetainfo(ctor, std::data(benc), std::size(benc), &error));
         EXPECT_FALSE(error) << error;
+        setAllFilesWanted(ctor);
         tr_ctorSetPaused(ctor, TR_FORCE, true);
 
         // create the torrent

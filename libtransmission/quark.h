@@ -130,6 +130,7 @@ enum // NOLINT(performance-enum-size)
     TR_KEY_date_created_camel_APICOMPAT,
     TR_KEY_date_created,
     TR_KEY_default_trackers_kebab_APICOMPAT,
+    TR_KEY_default_download_largest_file,
     TR_KEY_default_trackers,
     TR_KEY_delete_local_data_kebab_APICOMPAT,
     TR_KEY_delete_local_data,

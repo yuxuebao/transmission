@@ -519,6 +519,8 @@ Request parameters:
 
 Either `filename` **or** `metainfo` **must** be included. All other parameters are optional.
 
+By default, when `default_download_largest_file` is enabled and a new multi-file torrent is added without `files_wanted` or `files_unwanted`, only its largest file is selected for download. Providing either `files_wanted` or `files_unwanted` overrides this default.
+
 The format of the `cookies` should be `NAME=CONTENTS`, where `NAME` is the cookie name and `CONTENTS` is what the cookie should contain. Set multiple cookies like this: `name1=content1; name2=content2;` etc. See [libcurl documentation](http://curl.haxx.se/libcurl/c/curl_easy_setopt.html#CURLOPTCOOKIE) for more information.
 
 Response parameters:
@@ -585,6 +587,7 @@ Response parameters: `path`, `name`, and `id`, holding the torrent ID integer
 | `blocklist_url` | string | location of the blocklist to use for `blocklist_update`
 | `cache_size_mib` | number |**DEPRECATED** This property will be removed in Transmission 5.0.0. Clients should stop using this property now.
 | `config_dir` | string | location of transmission's configuration directory
+| `default_download_largest_file` | boolean | true means new multi-file torrents only download the largest file by default unless `files_wanted` or `files_unwanted` is specified
 | `default_trackers` | string | announce URLs, one per line, and a blank line between [tiers](https://www.bittorrent.org/beps/bep_0012.html).
 | `dht_enabled` | boolean | true means allow DHT in public torrents
 | `download_dir` | string | default path to download torrents

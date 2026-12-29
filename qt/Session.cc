@@ -150,6 +150,7 @@ void Session::updatePref(tr_quark key)
         case TR_KEY_blocklist_date:
         case TR_KEY_blocklist_enabled:
         case TR_KEY_blocklist_url:
+        case TR_KEY_default_download_largest_file:
         case TR_KEY_default_trackers:
         case TR_KEY_dht_enabled:
         case TR_KEY_download_queue_enabled:

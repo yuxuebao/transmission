@@ -66,6 +66,7 @@ private:
     std::vector<bool> wanted_;
     std::vector<int> priorities_;
     Session& session_;
+    Prefs const& prefs_;
     Ui::OptionsDialog ui_ = {};
     std::optional<tr_torrent_metainfo> metainfo_;
     bool is_local_ = {};

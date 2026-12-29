@@ -35,6 +35,7 @@ OptionsDialog::OptionsDialog(Session& session, Prefs const& prefs, AddData addme
     : BaseDialog{ parent }
     , add_{ std::move(addme) }
     , session_{ session }
+    , prefs_{ prefs }
     , is_local_{ session_.isLocal() }
 {
     ui_.setupUi(this);
@@ -170,6 +171,23 @@ void OptionsDialog::reload()
         priorities_.assign(n_files, TR_PRI_NORMAL);
         wanted_.assign(n_files, true);
 
+        if (n_files > 1U && prefs_.get<bool>(TR_KEY_default_download_largest_file))
+        {
+            auto largest_file = tr_file_index_t{ 0U };
+            auto largest_size = metainfo_->file_size(largest_file);
+            for (tr_file_index_t i = 1U; i < n_files; ++i)
+            {
+                if (auto const size = metainfo_->file_size(i); size > largest_size)
+                {
+                    largest_size = size;
+                    largest_file = i;
+                }
+            }
+
+            wanted_.assign(n_files, false);
+            wanted_[largest_file] = true;
+        }
+
         for (tr_file_index_t i = 0; i < n_files; ++i)
         {
             auto f = TorrentFile{};
@@ -262,6 +280,17 @@ void OptionsDialog::onAccepted()
             {
                 *tr_variantListAdd(l) = i;
             }
+        }
+    }
+    else if (!wanted_.empty())
+    {
+        // Explicitly mark all files as wanted so the session's default
+        // file selection does not override the user's choice.
+        tr_variant* l = tr_variantDictAddList(&args, TR_KEY_files_wanted, wanted_.size());
+
+        for (size_t i = 0, n = wanted_.size(); i < n; ++i)
+        {
+            *tr_variantListAdd(l) = i;
         }
     }
 

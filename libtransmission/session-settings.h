@@ -83,6 +83,7 @@ public:
     bool announce_ip_enabled = false;
     bool blocklist_enabled = false;
     bool dht_enabled = true;
+    bool default_download_largest_file = true;
     bool download_queue_enabled = true;
     bool idle_seeding_limit_enabled = false;
     bool incomplete_dir_enabled = false;
@@ -162,6 +163,7 @@ public:
         Field<&SessionSettings::blocklist_enabled>{ TR_KEY_blocklist_enabled },
         Field<&SessionSettings::blocklist_url>{ TR_KEY_blocklist_url },
         Field<&SessionSettings::unused_cache_size_mbytes>{ TR_KEY_cache_size_mib },
+        Field<&SessionSettings::default_download_largest_file>{ TR_KEY_default_download_largest_file },
         Field<&SessionSettings::default_trackers_str>{ TR_KEY_default_trackers },
         Field<&SessionSettings::dht_enabled>{ TR_KEY_dht_enabled },
         Field<&SessionSettings::download_dir>{ TR_KEY_download_dir },
