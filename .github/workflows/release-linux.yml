@@ -107,7 +107,14 @@ jobs:
             "$PWD/stage" \
             "${{ steps.version.outputs.version }}" \
             "${{ matrix.arch }}" \
-            "$PWD/artifacts"
+            "$PWD/artifacts" \
+            full
+          bash release/linux/build-deb.sh \
+            "$PWD/stage" \
+            "${{ steps.version.outputs.version }}" \
+            "${{ matrix.arch }}" \
+            "$PWD/artifacts" \
+            daemon-cli
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v6
@@ -153,13 +160,19 @@ jobs:
           Ubuntu 24.04 packages built from \`${GITHUB_SHA}\`.
 
           ### Assets
-          - \`transmission_${version}_amd64.deb\` / \`transmission_${version}_arm64.deb\` — install with \`sudo apt install ./transmission_${version}_<arch>.deb\`
-          - \`transmission-${version}-ubuntu-24.04-amd64.tar.gz\` / \`transmission-${version}-ubuntu-24.04-arm64.tar.gz\` — portable install tree, extract with \`sudo tar -C / --strip-components=1 -xzf transmission-${version}-ubuntu-24.04-<arch>.tar.gz\`
+          - \`transmission_${version}_amd64.deb\` / \`transmission_${version}_arm64.deb\` — full package (daemon, CLI, web UI, GTK and Qt clients); install with \`sudo apt install ./transmission_${version}_<arch>.deb\`
+          - \`transmission-daemon-cli_${version}_amd64.deb\` / \`transmission-daemon-cli_${version}_arm64.deb\` — daemon/CLI-only package (no GTK/Qt dependencies); install with \`sudo apt install ./transmission-daemon-cli_${version}_<arch>.deb\`
+          - \`transmission-${version}-ubuntu-24.04-amd64.tar.gz\` / \`transmission-${version}-ubuntu-24.04-arm64.tar.gz\` — portable install tree for the full package, extract with \`sudo tar -C / --strip-components=1 -xzf transmission-${version}-ubuntu-24.04-<arch>.tar.gz\`
+          - \`transmission-daemon-cli-${version}-ubuntu-24.04-amd64.tar.gz\` / \`transmission-daemon-cli-${version}-ubuntu-24.04-arm64.tar.gz\` — portable install tree for the daemon/CLI package, extract with \`sudo tar -C / --strip-components=1 -xzf transmission-daemon-cli-${version}-ubuntu-24.04-<arch>.tar.gz\`
           - \`SHA256SUMS\` — checksums for all assets
 
-          The package contains transmission-daemon, transmission-cli, the
+          The full package contains transmission-daemon, transmission-cli, the
           transmission-* utilities, the GTK and Qt desktop clients, the web UI,
           the systemd unit, desktop entries, and icons.
+
+          The daemon/CLI package contains transmission-daemon, transmission-cli,
+          the transmission-* command-line utilities, the web UI, and the systemd
+          unit, without the GTK or Qt desktop clients or their dependencies.
           EOF
           )
 
