@@ -15,6 +15,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -534,7 +535,7 @@ private:
         }
 
         auto const expected_af = ip_protocol == TR_AF_INET ? AF_INET : AF_INET6;
-        if (foreign_addr.ss_family != expected_af)
+        if (std::cmp_not_equal(foreign_addr.ss_family, expected_af))
         {
             return;
         }

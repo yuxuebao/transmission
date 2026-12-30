@@ -1517,7 +1517,7 @@ void tr_peerMsgsImpl::parse_ut_metadata(MessageReader& payload_in)
     case MetadataMsgType::Data:
         {
             auto const piece_len = msg_end - serde.end();
-            auto const piece_count = total_size > 0 ? (total_size - 1) / MetadataPieceSize + 1 : int64_t{ 0 };
+            auto const piece_count = total_size > 0 ? ((total_size - 1) / MetadataPieceSize) + 1 : int64_t{ 0 };
             // Division-based check avoids signed overflow in `piece * MetadataPieceSize + piece_len`.
             if (piece >= 0 && piece < piece_count && piece_len >= 0 && piece_len <= MetadataPieceSize &&
                 total_size >= piece_len && piece <= (total_size - piece_len) / MetadataPieceSize)

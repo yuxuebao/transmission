@@ -364,7 +364,7 @@ void handle_web_client(struct evhttp_request* req, tr_rpc_server const* server)
     }
 
     auto const decoded = std::string_view{ raw_decoded, decoded_len };
-    auto const is_bad_path = decoded.size() != std::strlen(decoded.data()) || // embedded NUL (e.g. %00)
+    auto const is_bad_path = decoded.find('\0') != std::string_view::npos || // embedded NUL (e.g. %00)
         decoded.empty() || decoded.starts_with('/') || decoded.starts_with('\\') || tr_strv_contains(decoded, ".."sv) ||
         tr_strv_contains(decoded, "\\"sv) ||
         std::ranges::any_of(decoded, [](unsigned char const c) { return c < 0x20U || c == 0x7FU; });
@@ -651,9 +651,8 @@ void handle_request(struct evhttp_request* req, void* arg)
                 {
                     // Evict only the oldest window rather than clearing the map,
                     // which would also reset active attackers' failure counters.
-                    auto const oldest = std::min_element(
-                        attempts_map.begin(),
-                        attempts_map.end(),
+                    auto const oldest = std::ranges::min_element(
+                        attempts_map,
                         [](auto const& a, auto const& b) { return a.second.first_attempt_at < b.second.first_attempt_at; });
                     if (oldest != attempts_map.end())
                     {
@@ -661,7 +660,8 @@ void handle_request(struct evhttp_request* req, void* arg)
                     }
                     server->login_attempts_swept_at_ = now;
                 }
-                it = attempts_map.emplace(client_ip, tr_rpc_server::LoginAttemptWindow{ 0U, now }).first;
+                it = attempts_map.emplace(client_ip, tr_rpc_server::LoginAttemptWindow{ .count = 0U, .first_attempt_at = now })
+                         .first;
             }
             ++it->second.count;
         }

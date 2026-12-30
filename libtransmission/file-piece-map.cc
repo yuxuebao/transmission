@@ -147,7 +147,7 @@ tr_file_piece_map::file_offset_t tr_file_piece_map::file_offset(uint64_t const o
                                                           static_cast<tr_file_index_t>(std::size(file_bytes_) - 1U);
         return file_offset_t{ last_index, 0U };
     }
-    tr_file_index_t const file_index = static_cast<tr_file_index_t>(std::distance(begin, it));
+    auto const file_index = static_cast<tr_file_index_t>(std::distance(begin, it));
     auto const file_offset = offset - it->begin;
     return file_offset_t{ file_index, file_offset };
 }
