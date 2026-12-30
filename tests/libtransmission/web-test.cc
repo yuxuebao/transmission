@@ -18,7 +18,7 @@
 #include <netinet/in.h>
 #include <unistd.h>
 #ifndef MSG_NOSIGNAL
-#define MSG_NOSIGNAL 0 // platforms without MSG_NOSIGNAL (e.g. macOS) use socket options like SO_NOSIGPIPE
+#define MSG_NOSIGNAL 0 // platforms without MSG_NOSIGNAL (e.g. macOS) use SO_NOSIGPIPE
 #endif
 #endif
 
@@ -133,6 +133,10 @@ TEST_F(WebTest, maxBodySizeAbortsOversizedResponse)
                                        {
                                            return;
                                        }
+#ifdef SO_NOSIGPIPE
+                                       auto const one = 1;
+                                       (void)::setsockopt(client_fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
                                        auto tv = timeval{ TimeoutSec, 0 };
                                        (void)::setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
