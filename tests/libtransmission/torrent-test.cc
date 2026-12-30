@@ -76,7 +76,10 @@ TEST_F(TorrentTest, resumeRejectsInvalidMaxPeersAndFilePriority)
     auto* ctor = tr_ctorNew(session_);
     ASSERT_TRUE(ctor->set_metainfo(benc));
     tr_ctorSetPaused(ctor, TR_FORCE, true);
-    // Do not force a peer limit on ctor, so MaxPeers is actually read from the resume file.
+    // Fallback limit must differ from the session default so the assertion
+    // distinguishes applying TR_FALLBACK from keeping the session default.
+    auto const fallback_limit = static_cast<uint16_t>(session_->peerLimitPerTorrent() == 42U ? 43U : 42U);
+    tr_ctorSetPeerLimit(ctor, TR_FALLBACK, fallback_limit);
     ASSERT_EQ(3U, ctor->metainfo().file_count());
 
     // max_peers 70000 would wrap to 4464 in uint16_t; priority 99 and 2 are
@@ -91,8 +94,7 @@ TEST_F(TorrentTest, resumeRejectsInvalidMaxPeersAndFilePriority)
     auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
     tr_ctorFree(ctor);
     ASSERT_NE(nullptr, tor);
-    EXPECT_EQ(session_->peerLimitPerTorrent(), tor->peer_limit());
-    EXPECT_NE(4464U, tor->peer_limit());
+    EXPECT_EQ(fallback_limit, tor->peer_limit());
     ASSERT_EQ(3U, tor->file_count());
     EXPECT_EQ(TR_PRI_LOW, tr_torrentFile(tor, 0).priority);
     EXPECT_EQ(TR_PRI_NORMAL, tr_torrentFile(tor, 1).priority);

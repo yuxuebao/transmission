@@ -711,8 +711,8 @@ tr_resume::fields_t load_from_file(tr_torrent* tor, tr_torrent::ResumeHelper& he
             if (std::in_range<uint16_t>(*i))
             {
                 tor->set_peer_limit(static_cast<uint16_t>(*i));
+                fields_loaded |= tr_resume::MaxPeers;
             }
-            fields_loaded |= tr_resume::MaxPeers;
         }
     }
 
