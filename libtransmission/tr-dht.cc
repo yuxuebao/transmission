@@ -606,7 +606,14 @@ private:
             }
             else
             {
-                get_nodes_from_name(addrstr.c_str(), tr_port::from_host(static_cast<uint16_t>(hport)), nodes);
+                if (std::in_range<uint16_t>(hport))
+                {
+                    get_nodes_from_name(addrstr.c_str(), tr_port::from_host(static_cast<uint16_t>(hport)), nodes);
+                }
+                else
+                {
+                    // Log or ignore out-of-range port from config
+                }
 
                 // A single hostname can resolve to multiple addresses, so enforce
                 // the limit after adding them and drop any excess endpoints.
