@@ -356,6 +356,8 @@ void handle_web_client(struct evhttp_request* req, tr_rpc_server const* server)
     auto const encoded_subpath = std::string{ subpath };
     auto decoded_len = size_t{};
     char* const raw_decoded = evhttp_uridecode(encoded_subpath.c_str(), 0, &decoded_len);
+    // evhttp_uridecode allocates with libevent's allocator; this project does not
+    // install custom event_set_mem_functions, so the default malloc/free matches.
     auto const decoded_holder = std::unique_ptr<char, decltype(&std::free)>{ raw_decoded, &std::free };
     if (raw_decoded == nullptr)
     {
@@ -586,12 +588,13 @@ void handle_request(struct evhttp_request* req, void* arg)
         return;
     }
 
-    auto const is_authorized_request = is_authorized(server, evhttp_find_header(input_headers, "Authorization"));
+    auto const* const auth_header = evhttp_find_header(input_headers, "Authorization");
+    auto is_authorized_request = false;
     if (server->is_anti_brute_force_enabled())
     {
         // Track failures per client IP with a time window: one attacker cannot
-        // lock out other clients, stale windows expire automatically, and valid
-        // credentials always pass and reset that IP's counter.
+        // lock out other clients, stale windows expire automatically, and a
+        // successful authentication below the threshold clears that IP's counter.
         auto constexpr WindowSec = time_t{ 5 * 60 }; // 5 minutes
         auto constexpr SweepIntervalSec = time_t{ 60 }; // 1 minute
         static auto constexpr MaxTrackedIPs = size_t{ 4096 };
@@ -621,6 +624,20 @@ void handle_request(struct evhttp_request* req, void* arg)
             it = attempts_map.end();
         }
 
+        auto const count = it != attempts_map.end() ? it->second.count : 0U;
+        if (count >= server->settings().anti_brute_force_limit)
+        {
+            // Reject locked-out IPs before checking credentials so they cannot
+            // keep forcing password hash computation with repeated attempts.
+            tr_logAddWarn(
+                fmt::format(
+                    fmt::runtime(_("Rejected request from {host} (brute force protection active)")),
+                    fmt::arg("host", remote_host)));
+            send_simple_response(req, HttpErrorForbidden);
+            return;
+        }
+
+        is_authorized_request = is_authorized(server, auth_header);
         if (is_authorized_request)
         {
             if (it != attempts_map.end())
@@ -630,17 +647,6 @@ void handle_request(struct evhttp_request* req, void* arg)
         }
         else
         {
-            auto const count = it != attempts_map.end() ? it->second.count : 0U;
-            if (count >= server->settings().anti_brute_force_limit)
-            {
-                tr_logAddWarn(
-                    fmt::format(
-                        fmt::runtime(_("Rejected request from {host} (brute force protection active)")),
-                        fmt::arg("host", remote_host)));
-                send_simple_response(req, HttpErrorForbidden);
-                return;
-            }
-
             if (it == attempts_map.end())
             {
                 if (attempts_map.size() >= MaxTrackedIPs)
@@ -665,6 +671,10 @@ void handle_request(struct evhttp_request* req, void* arg)
             }
             ++it->second.count;
         }
+    }
+    else
+    {
+        is_authorized_request = is_authorized(server, auth_header);
     }
 
     if (!is_authorized_request)

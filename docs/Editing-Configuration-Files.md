@@ -141,7 +141,7 @@ Here is a sample of the three basic types: respectively Boolean, Number and Stri
 
 #### [RPC](rpc-spec.md)
  * **anti_brute_force_enabled:**: Boolean (default = false) Enable a very basic brute force protection for the RPC server. See `anti_brute_force_threshold` below.
- * **anti_brute_force_threshold:**: Number (default = 100) When an IP address has this many failed authentication attempts, the RPC server rejects further requests from that IP with HTTP 403 until five minutes have passed since its first failure. Counters are tracked per IP address (up to 4,096 IPs, oldest evicted when full) and are cleared when authentication from that IP succeeds.
+ * **anti_brute_force_threshold:**: Number (default = 100) When an IP address has this many failed authentication attempts, the RPC server rejects further requests from that IP with HTTP 403, without checking credentials, until five minutes have passed since its first failure. Counters are tracked per IP address (up to 4,096 IPs, oldest evicted when full) and are cleared when authentication from that IP succeeds before the threshold is reached.
  * **rpc_authentication_required:** Boolean (default = false)
  * **rpc_bind_address:** String (default = "0.0.0.0") Where to listen for RPC connections
  * **rpc_enabled:** Boolean (default = true \[transmission-daemon\], false \[others\])
