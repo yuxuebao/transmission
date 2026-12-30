@@ -148,7 +148,8 @@ jobs:
       - name: Create pull request
         uses: peter-evans/create-pull-request@v8
         with:
-          branch: 'chore/update-webapp-files'
+          base: '${{ github.ref_name }}'
+          branch: 'chore/update-webapp-files-${{ github.ref_name }}'
           commit-message: 'chore: update generated transmission-web files'
           delete-branch: true
           title: 'chore: update generated transmission-web files'

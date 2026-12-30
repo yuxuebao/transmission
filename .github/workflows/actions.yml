@@ -53,7 +53,7 @@ jobs:
         run: |
           set +e
           cd src
-          MERGE_BASE=`git merge-base origin/main HEAD`
+          MERGE_BASE=`git merge-base "origin/${GITHUB_BASE_REF:-main}" HEAD`
           function get_changes() { # name, paths...
             local name="$1"
             shift
