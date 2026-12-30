@@ -4,6 +4,7 @@
 // License text can be found in the licenses/ folder.
 
 #include <algorithm>
+#include <atomic> // std::atomic
 #include <cstdint> // uint64_t, uint32_t
 #include <ctime>
 #include <iterator>
@@ -56,7 +57,7 @@ public:
 
     void request_next_chunk();
 
-    bool dead = false;
+    std::atomic<bool> dead{ false };
     tr_block_span_t const blocks;
 
 private:
@@ -417,13 +418,29 @@ void tr_webseed_task::use_fetched_blocks()
 
 void tr_webseed_task::on_data_received(size_t const n_bytes)
 {
-    if (n_bytes == 0 || dead)
+    if (n_bytes == 0 || dead.load())
     {
         return;
     }
 
-    auto const lock = session_->unique_lock();
-    webseed_->got_piece_data(n_bytes);
+    // Called on the curl thread. Touch webseed_ on the session thread instead,
+    // so that webseed_ destruction (which also runs there via ~tr_webseed_impl()
+    // -> stop() setting dead = true) cannot race with got_piece_data().
+    //
+    // Lifetime of 'this': the last on_data_received() for a curl handle runs
+    // before CURLMSG_DONE queues on_partial_data_fetched() onto the session
+    // thread, and session thread work items are FIFO. So this lambda runs
+    // before on_partial_data_fetched() can delete the task.
+    session_->run_in_session_thread(
+        [this, n_bytes]()
+        {
+            auto const lock = session_->unique_lock();
+            if (dead.load())
+            {
+                return;
+            }
+            webseed_->got_piece_data(n_bytes);
+        });
 }
 
 void tr_webseed_task::on_partial_data_fetched(tr_web::FetchResponse const& web_response)
