@@ -158,5 +158,6 @@ public:
         time_t first_attempt_at = 0;
     };
     std::unordered_map<std::string, LoginAttemptWindow> login_attempts_;
+    time_t login_attempts_swept_at_ = 0;
     int start_retry_counter = 0;
 };

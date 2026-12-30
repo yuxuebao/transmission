@@ -178,6 +178,7 @@ private:
 namespace
 {
 int constexpr DeflateLevel = 6; // medium / default
+size_t constexpr MaxRpcBodySize = 32 * 1024 * 1024; // 32 MiB
 
 // Prevent clickjacking on the browser-facing WebUI and RPC responses.
 // https://github.com/transmission/transmission/issues/8726
@@ -416,8 +417,6 @@ void handle_rpc_from_json(struct evhttp_request* req, tr_rpc_server* server, std
 
 void handle_rpc(struct evhttp_request* req, tr_rpc_server* server)
 {
-    static auto constexpr MaxRpcBodySize = size_t{ 32 * 1024 * 1024 }; // 32 MiB
-
     if (auto const cmd = evhttp_request_get_command(req); cmd == EVHTTP_REQ_POST)
     {
         auto* const input_buffer = evhttp_request_get_input_buffer(req);
@@ -594,16 +593,34 @@ void handle_request(struct evhttp_request* req, void* arg)
         // lock out other clients, stale windows expire automatically, and valid
         // credentials always pass and reset that IP's counter.
         auto constexpr WindowSec = time_t{ 5 * 60 }; // 5 minutes
+        auto constexpr SweepIntervalSec = time_t{ 60 }; // 1 minute
         static auto constexpr MaxTrackedIPs = size_t{ 4096 };
         auto const now = tr_time();
         auto& attempts_map = server->login_attempts_;
         auto const client_ip = std::string{ remote_host != nullptr ? remote_host : "" };
 
-        std::erase_if(
-            attempts_map,
-            [now, WindowSec](auto const& entry) { return now - entry.second.first_attempt_at >= WindowSec; });
+        auto const sweep_expired = [now, WindowSec](auto& map)
+        {
+            std::erase_if(
+                map,
+                [now, WindowSec](auto const& entry) { return now - entry.second.first_attempt_at >= WindowSec; });
+        };
+
+        // Periodic full sweeps keep expired entries from accumulating; the
+        // current IP's own window expiry is checked below on every request.
+        if (now - server->login_attempts_swept_at_ >= SweepIntervalSec)
+        {
+            sweep_expired(attempts_map);
+            server->login_attempts_swept_at_ = now;
+        }
 
         auto it = attempts_map.find(client_ip);
+        if (it != attempts_map.end() && now - it->second.first_attempt_at >= WindowSec)
+        {
+            attempts_map.erase(it);
+            it = attempts_map.end();
+        }
+
         if (is_authorized_request)
         {
             if (it != attempts_map.end())
@@ -628,7 +645,21 @@ void handle_request(struct evhttp_request* req, void* arg)
             {
                 if (attempts_map.size() >= MaxTrackedIPs)
                 {
-                    attempts_map.clear();
+                    sweep_expired(attempts_map);
+                }
+                if (attempts_map.size() >= MaxTrackedIPs)
+                {
+                    // Evict only the oldest window rather than clearing the map,
+                    // which would also reset active attackers' failure counters.
+                    auto const oldest = std::min_element(
+                        attempts_map.begin(),
+                        attempts_map.end(),
+                        [](auto const& a, auto const& b) { return a.second.first_attempt_at < b.second.first_attempt_at; });
+                    if (oldest != attempts_map.end())
+                    {
+                        attempts_map.erase(oldest);
+                    }
+                    server->login_attempts_swept_at_ = now;
                 }
                 it = attempts_map.emplace(client_ip, tr_rpc_server::LoginAttemptWindow{ 0U, now }).first;
             }
@@ -855,6 +886,8 @@ void start_server(tr_rpc_server* server)
     auto* const httpd = evhttp_new(base);
 
     evhttp_set_allowed_methods(httpd, EVHTTP_REQ_GET | EVHTTP_REQ_POST | EVHTTP_REQ_OPTIONS);
+    // Cap body size during read so oversized POSTs are rejected before full buffering.
+    evhttp_set_max_body_size(httpd, static_cast<ev_ssize_t>(MaxRpcBodySize));
 
     auto const address = server->get_bind_address();
     auto const port = server->port();
