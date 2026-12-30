@@ -155,6 +155,26 @@ TEST(Bitfield, setRawOversized)
     EXPECT_TRUE(std::empty(empty.raw()));
 }
 
+TEST(Bitfield, countInvalidRange)
+{
+    auto bf = tr_bitfield{ 100 };
+    bf.set(3U);
+    bf.set(10U);
+
+    EXPECT_EQ(0U, bf.count(0U, 0U));
+    EXPECT_EQ(0U, bf.count(10U, 10U));
+    EXPECT_EQ(0U, bf.count(20U, 5U));
+    EXPECT_EQ(0U, bf.count(500U, 600U));
+
+    EXPECT_EQ(1U, bf.count(0U, 10U));
+    EXPECT_EQ(1U, bf.count(3U, 4U));
+    EXPECT_EQ(2U, bf.count(0U, 100U));
+
+    auto const zero = tr_bitfield{ 0 };
+    EXPECT_EQ(0U, zero.count(0U, 0U));
+    EXPECT_EQ(0U, zero.count(10U, 0U));
+}
+
 TEST(Bitfield, bitfields)
 {
     unsigned int const bitcount = 500;

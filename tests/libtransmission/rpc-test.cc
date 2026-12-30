@@ -1115,4 +1115,57 @@ TEST_F(RpcTest, torrentAddEmptyFilesWantedOverridesDefaultLargestFile)
     tr_torrentRemove(tor, false);
 }
 
+TEST_F(RpcTest, torrentPeerAndIdleLimitsRejectOutOfRangeUint16)
+{
+    // torrent-add: peer-limit 131072 would previously wrap to 0 in uint16_t.
+    auto add_params = tr_variant::Map{ 1U };
+    add_params.try_emplace(TR_KEY_peer_limit, 131072);
+    auto* const tor = rpcAddZeroTorrent(session_, zeroTorrentBencBase64(), add_params);
+    ASSERT_NE(nullptr, tor);
+    EXPECT_NE(0U, tor->peer_limit());
+
+    auto const run_torrent_set = [&](tr_variant::Map params)
+    {
+        auto ids = tr_variant::Vector{};
+        ids.emplace_back(int64_t(tor->id()));
+        params.try_emplace(TR_KEY_ids, std::move(ids));
+        auto request_map = tr_variant::Map{ 4U };
+        request_map.try_emplace(TR_KEY_jsonrpc, JsonRpc::Version);
+        request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_torrent_set));
+        request_map.try_emplace(TR_KEY_id, 1);
+        request_map.try_emplace(TR_KEY_params, std::move(params));
+        auto request = tr_variant{ std::move(request_map) };
+        auto response = tr_variant{};
+        tr_rpc_request_exec(session_, request, [&response](tr_variant&& resp) { response = std::move(resp); });
+        auto const* const map = response.get_if<tr_variant::Map>();
+        EXPECT_NE(nullptr, map);
+    };
+
+    // Valid values are applied.
+    auto valid_params = tr_variant::Map{ 2U };
+    valid_params.try_emplace(TR_KEY_peer_limit, 80);
+    valid_params.try_emplace(TR_KEY_seed_idle_limit, 40);
+    run_torrent_set(std::move(valid_params));
+    EXPECT_EQ(80U, tor->peer_limit());
+    EXPECT_EQ(40U, tor->idle_limit_minutes());
+
+    // Out-of-range values (70000 wraps to 4464, 131072 wraps to 0, -5 wraps to 65531)
+    // must be ignored rather than truncated.
+    auto invalid_params = tr_variant::Map{ 2U };
+    invalid_params.try_emplace(TR_KEY_peer_limit, 70000);
+    invalid_params.try_emplace(TR_KEY_seed_idle_limit, 131072);
+    run_torrent_set(std::move(invalid_params));
+    EXPECT_EQ(80U, tor->peer_limit());
+    EXPECT_EQ(40U, tor->idle_limit_minutes());
+
+    auto negative_params = tr_variant::Map{ 2U };
+    negative_params.try_emplace(TR_KEY_peer_limit, -5);
+    negative_params.try_emplace(TR_KEY_seed_idle_limit, -5);
+    run_torrent_set(std::move(negative_params));
+    EXPECT_EQ(80U, tor->peer_limit());
+    EXPECT_EQ(40U, tor->idle_limit_minutes());
+
+    tr_torrentRemove(tor, false);
+}
+
 } // namespace tr::test

@@ -70,6 +70,35 @@ TEST_F(TorrentTest, resumeWithEmptyTimeCheckedListDoesNotCrash)
     tr_ctorFree(ctor);
 }
 
+TEST_F(TorrentTest, resumeRejectsInvalidMaxPeersAndFilePriority)
+{
+    auto const benc = tr_base64_decode(zeroTorrentBencBase64());
+    auto* ctor = tr_ctorNew(session_);
+    ASSERT_TRUE(ctor->set_metainfo(benc));
+    tr_ctorSetPaused(ctor, TR_FORCE, true);
+    // Do not force a peer limit on ctor, so MaxPeers is actually read from the resume file.
+    ASSERT_EQ(3U, ctor->metainfo().file_count());
+
+    // max_peers 70000 would wrap to 4464 in uint16_t; priority 99 and 2 are
+    // invalid (only -1, 0, 1 are valid). Both must be ignored on load.
+    std::string const resume_benc =
+        "d9:max_peersi70000e"
+        "8:priorityli-1ei2ei99eee";
+    auto const resume_path = ctor->metainfo().resume_file(session_->resumeDir());
+    tr_sys_dir_create(tr_sys_path_dirname(resume_path), TR_SYS_DIR_CREATE_PARENTS, 0700);
+    ASSERT_TRUE(tr_file_save(resume_path, resume_benc));
+
+    auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
+    tr_ctorFree(ctor);
+    ASSERT_NE(nullptr, tor);
+    EXPECT_EQ(session_->peerLimitPerTorrent(), tor->peer_limit());
+    EXPECT_NE(4464U, tor->peer_limit());
+    ASSERT_EQ(3U, tor->file_count());
+    EXPECT_EQ(TR_PRI_LOW, tr_torrentFile(tor, 0).priority);
+    EXPECT_EQ(TR_PRI_NORMAL, tr_torrentFile(tor, 1).priority);
+    EXPECT_EQ(TR_PRI_NORMAL, tr_torrentFile(tor, 2).priority);
+}
+
 TEST_F(TorrentTest, queueMoveUp)
 {
     static constexpr auto ExpectedQueuePosition = std::array{ 0, 1, 3, 2 };

@@ -339,6 +339,14 @@ private:
 
     void on_announce_timer()
     {
+        auto const active_ids = mediator_.torrents_allowing_dht();
+
+        // Prune cached announce times for torrents that were removed or no longer allow DHT.
+        std::erase_if(
+            announce_times_,
+            [&active_ids](auto const& item)
+            { return std::ranges::find(active_ids, item.first) == std::ranges::end(active_ids); });
+
         // don't announce if the swarm isn't ready
         if (swarm_status(AF_INET) < SwarmStatus::Poor && swarm_status(AF_INET6) < SwarmStatus::Poor)
         {
@@ -346,7 +354,7 @@ private:
         }
 
         auto const now = tr_time();
-        for (auto const id : mediator_.torrents_allowing_dht())
+        for (auto const id : active_ids)
         {
             auto& times = announce_times_[id];
 
@@ -436,6 +444,8 @@ private:
         auto num4 = int{ MaxNodes };
         auto num6 = int{ MaxNodes };
         auto const n = mediator_.api().get_nodes(std::data(sins4), &num4, std::data(sins6), &num6);
+        num4 = std::clamp(num4, 0, MaxNodes);
+        num6 = std::clamp(num6, 0, MaxNodes);
         tr_logAddTrace(fmt::format("Saving {} ({} + {}) nodes", n, num4, num6));
 
         auto benc = tr_variant::Map{ 4U };
@@ -513,6 +523,21 @@ private:
             }
         }
 
+        // Skip invalid endpoints (port 0, loopback, multicast, etc.) and bound the
+        // number of loaded nodes so a tampered dht.dat cannot blow up memory.
+        static auto constexpr MaxStateBootstrapNodes = size_t{ 600 }; // 300 IPv4 + 300 IPv6
+        auto const add_bootstrap_node = [this](tr_address const addr, tr_port const port)
+        {
+            if (std::size(bootstrap_queue_) >= MaxStateBootstrapNodes)
+            {
+                return;
+            }
+            if (auto const endpoint = tr_socket_address{ addr, port }; endpoint.is_valid_for_peers(TR_PEER_FROM_DHT))
+            {
+                bootstrap_queue_.emplace_back(endpoint);
+            }
+        };
+
         if (auto sv_opt = top_map->value_if<std::string_view>(TR_KEY_nodes); sv_opt && sv_opt->size() % CompactLen == 0)
         {
             auto const* walk = reinterpret_cast<std::byte const*>(sv_opt->data());
@@ -523,7 +548,7 @@ private:
                 auto port = tr_port{};
                 std::tie(addr, walk) = tr_address::from_compact_ipv4(walk);
                 std::tie(port, walk) = tr_port::from_compact(walk);
-                bootstrap_queue_.emplace_back(addr, port);
+                add_bootstrap_node(addr, port);
             }
         }
 
@@ -537,7 +562,7 @@ private:
                 auto port = tr_port{};
                 std::tie(addr, walk) = tr_address::from_compact_ipv6(walk);
                 std::tie(port, walk) = tr_port::from_compact(walk);
-                bootstrap_queue_.emplace_back(addr, port);
+                add_bootstrap_node(addr, port);
             }
         }
     }
@@ -558,10 +583,10 @@ private:
         {
             auto line_stream = std::istringstream{ line };
             auto addrstr = std::string{};
-            auto hport = uint16_t{};
+            auto hport = int{};
             line_stream >> addrstr >> hport;
 
-            if (line_stream.bad() || std::empty(addrstr))
+            if (!line_stream || std::empty(addrstr) || hport <= 0 || hport > 65535)
             {
                 tr_logAddWarn(
                     fmt::format(
@@ -571,7 +596,7 @@ private:
             }
             else
             {
-                get_nodes_from_name(addrstr.c_str(), tr_port::from_host(hport), nodes);
+                get_nodes_from_name(addrstr.c_str(), tr_port::from_host(static_cast<uint16_t>(hport)), nodes);
             }
         }
     }

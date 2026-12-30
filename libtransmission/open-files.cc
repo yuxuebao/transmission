@@ -5,6 +5,7 @@
 
 #include <algorithm> // std::min
 #include <array>
+#include <cerrno>
 #include <cstdint> // uint8_t, uint64_t
 #include <span>
 #include <string_view>
@@ -100,7 +101,12 @@ bool preallocate_file_full(tr_sys_file_t fd, uint64_t length, tr_error* error)
             uint64_t bytes_written = 0;
             auto const bytes = std::as_bytes(std::span{ buf }.first(static_cast<size_t>(this_pass)));
             success = tr_sys_file_write(fd, bytes.data(), bytes.size_bytes(), &bytes_written, &local_error);
-            length -= bytes_written;
+            if (success && bytes_written == 0)
+            {
+                success = false;
+                local_error = { EIO, "write() returned zero bytes" };
+            }
+            length -= std::min(length, bytes_written);
         }
 
         if (success)

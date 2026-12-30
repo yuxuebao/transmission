@@ -607,6 +607,55 @@ TEST_F(DhtTest, usesBootstrapFile)
     EXPECT_EQ(expected.display_name(), actual_addrport.display_name());
 }
 
+TEST_F(DhtTest, bootstrapFileRejectsInvalidPortsAndTokens)
+{
+    if (auto ofs = std::ofstream{ tr_pathbuf{ sandboxDir(), "/dht.bootstrap" } }; ofs)
+    {
+        ofs << "91.121.74.28 notaport\n"
+            << "91.121.74.29 0\n"
+            << "91.121.74.30\n"
+            << "91.121.74.31 -5\n"
+            << "91.121.74.32 8080\n";
+        ofs.close();
+    }
+
+    auto mediator = MockMediator{ event_base_ };
+    mediator.config_dir_ = sandboxDir();
+    auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
+
+    auto& pinged = mediator.mock_dht_.pinged_;
+    waitFor(event_base_, [&pinged]() { return !std::empty(pinged); }, 5s);
+    ASSERT_EQ(1U, std::size(pinged));
+    EXPECT_EQ("91.121.74.32:8080", pinged.front().addrport.display_name());
+}
+
+TEST_F(DhtTest, stateFileFiltersInvalidBootstrapNodes)
+{
+    auto state_file = MockStateFile{};
+    state_file.ipv4_nodes_ = {
+        { *tr_address::from_string("10.10.10.1"), tr_port::from_host(128) },
+        { *tr_address::from_string("127.0.0.1"), tr_port::from_host(130) },
+        { *tr_address::from_string("0.0.0.0"), tr_port::from_host(131) },
+        { *tr_address::from_string("10.10.10.2"), tr_port::from_host(0) },
+        { *tr_address::from_string("224.0.0.1"), tr_port::from_host(132) },
+        { *tr_address::from_string("10.10.10.4"), tr_port::from_host(133) },
+    };
+    state_file.ipv6_nodes_.clear();
+    state_file.save(sandboxDir());
+
+    tr_timeUpdate(time(nullptr));
+
+    auto mediator = MockMediator{ event_base_ };
+    mediator.config_dir_ = sandboxDir();
+    auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
+
+    auto& pinged = mediator.mock_dht_.pinged_;
+    waitFor(event_base_, [&pinged]() { return std::size(pinged) >= 2U; }, 5s);
+    ASSERT_EQ(2U, std::size(pinged));
+    EXPECT_EQ("10.10.10.1:128", pinged[0].addrport.display_name());
+    EXPECT_EQ("10.10.10.4:133", pinged[1].addrport.display_name());
+}
+
 TEST_F(DhtTest, pingsAddedNodes)
 {
     auto mediator = MockMediator{ event_base_ };

@@ -11,9 +11,11 @@
 
 #include <array>
 #include <cstddef> // size_t
+#include <ctime> // time_t
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "libtransmission/constants.h" // TrDefaultHttpServerBasePath
@@ -150,6 +152,11 @@ public:
     tr::evhelpers::evhttp_unique_ptr httpd;
     tr_session* const session;
 
-    size_t login_attempts_ = 0U;
+    struct LoginAttemptWindow
+    {
+        size_t count = 0U;
+        time_t first_attempt_at = 0;
+    };
+    std::unordered_map<std::string, LoginAttemptWindow> login_attempts_;
     int start_retry_counter = 0;
 };

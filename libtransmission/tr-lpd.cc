@@ -129,15 +129,46 @@ struct ParsedAnnounce
     std::string_view cookie;
 };
 
+// Find `key` only at the beginning of a CRLF-delimited line so header-like
+// substrings inside other values (e.g. a cookie) are never parsed as headers.
+size_t find_header_line(std::string_view msg, std::string_view key)
+{
+    for (auto search_from = size_t{ 0 }; search_from <= std::size(msg);)
+    {
+        auto const pos = msg.find(key, search_from);
+        if (pos == std::string_view::npos)
+        {
+            return std::string_view::npos;
+        }
+        if (pos == 0 || (pos >= 2 && msg[pos - 2] == '\r' && msg[pos - 1] == '\n'))
+        {
+            return pos;
+        }
+        search_from = pos + 1;
+    }
+    return std::string_view::npos;
+}
+
+bool is_info_hash_hex(std::string_view str)
+{
+    static auto constexpr HexLen = size_t{ 40 };
+    auto const is_hex_char = [](char const ch)
+    {
+        return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+    };
+    return std::size(str) == HexLen && std::ranges::all_of(str, is_hex_char);
+}
+
 std::optional<ParsedAnnounce> parseAnnounceMsg(std::string_view announce)
 {
     static auto constexpr CrLf = "\r\n"sv;
+    static auto constexpr MaxInfoHashesPerMsg = size_t{ 50 };
 
     auto ret = ParsedAnnounce{};
 
     // get major, minor
     auto key = "BT-SEARCH * HTTP/"sv;
-    if (auto const pos = announce.find(key); pos != std::string_view::npos)
+    if (auto const pos = find_header_line(announce, key); pos != std::string_view::npos)
     {
         // parse `${major}.${minor}`
         auto walk = announce.substr(pos + std::size(key));
@@ -162,7 +193,7 @@ std::optional<ParsedAnnounce> parseAnnounceMsg(std::string_view announce)
     }
 
     key = "Port: "sv;
-    if (auto const pos = announce.find(key); pos != std::string_view::npos)
+    if (auto const pos = find_header_line(announce, key); pos != std::string_view::npos)
     {
         auto walk = announce.substr(pos + std::size(key));
         if (auto const port = tr_num_parse<uint16_t>(walk, &walk); port && tr_strv_starts_with(walk, CrLf))
@@ -176,7 +207,7 @@ std::optional<ParsedAnnounce> parseAnnounceMsg(std::string_view announce)
     }
 
     key = "cookie: "sv;
-    if (auto const pos = announce.find(key); pos != std::string_view::npos)
+    if (auto const pos = find_header_line(announce, key); pos != std::string_view::npos)
     {
         auto walk = announce.substr(pos + std::size(key));
         if (auto const end = walk.find(CrLf); end != std::string_view::npos)
@@ -190,26 +221,28 @@ std::optional<ParsedAnnounce> parseAnnounceMsg(std::string_view announce)
     }
 
     key = "Infohash: "sv;
-    for (;;)
+    auto search_pos = size_t{ 0 };
+    while (std::size(ret.info_hash_strings) < MaxInfoHashesPerMsg)
     {
-        if (auto const pos = announce.find(key); pos != std::string_view::npos)
-        {
-            announce.remove_prefix(pos + std::size(key));
-        }
-        else
+        auto const pos = find_header_line(announce.substr(search_pos), key);
+        if (pos == std::string_view::npos)
         {
             break;
         }
 
-        if (auto const end = announce.find(CrLf); end != std::string_view::npos)
-        {
-            ret.info_hash_strings.push_back(announce.substr(0, end));
-            announce.remove_prefix(end + std::size(CrLf));
-        }
-        else
+        auto const value_offset = search_pos + pos + std::size(key);
+        auto const rest = announce.substr(value_offset);
+        auto const end = rest.find(CrLf);
+        if (end == std::string_view::npos)
         {
             return {};
         }
+
+        if (auto const hash = rest.substr(0, end); is_info_hash_hex(hash))
+        {
+            ret.info_hash_strings.push_back(hash);
+        }
+        search_pos = value_offset + end + std::size(CrLf);
     }
 
     return ret;
@@ -266,7 +299,10 @@ private:
         if (!initImpl<TR_AF_INET>(event_base))
         {
             auto const err = sockerrno;
-            tr_net_close_socket(mcast_sockets_[TR_AF_INET]);
+            if (is_valid_socket(mcast_sockets_[TR_AF_INET]))
+            {
+                tr_net_close_socket(mcast_sockets_[TR_AF_INET]);
+            }
             mcast_sockets_[TR_AF_INET] = TR_BAD_SOCKET;
             tr_logAddWarn(
                 fmt::format(
@@ -280,7 +316,10 @@ private:
         if (!initImpl<TR_AF_INET6>(event_base))
         {
             auto const err = sockerrno;
-            tr_net_close_socket(mcast_sockets_[TR_AF_INET6]);
+            if (is_valid_socket(mcast_sockets_[TR_AF_INET6]))
+            {
+                tr_net_close_socket(mcast_sockets_[TR_AF_INET6]);
+            }
             mcast_sockets_[TR_AF_INET6] = TR_BAD_SOCKET;
             tr_logAddWarn(
                 fmt::format(
@@ -493,7 +532,12 @@ private:
         {
             return;
         }
-        TR_ASSERT(tr_af_to_ip_protocol(foreign_addr.ss_family) == ip_protocol);
+
+        auto const expected_af = ip_protocol == TR_AF_INET ? AF_INET : AF_INET6;
+        if (foreign_addr.ss_family != expected_af)
+        {
+            return;
+        }
 
         // If it doesn't look like a BEP14 message, discard it
         auto const msg = std::string_view{ std::data(foreign_msg), static_cast<size_t>(res) };
@@ -581,9 +625,17 @@ private:
             auto const baseline_size = std::size(makeAnnounceMsg(ip_protocol, cookie_, mediator_.port(), {}));
             auto const size_with_one = std::size(
                 makeAnnounceMsg(ip_protocol, cookie_, mediator_.port(), { torrents.front().info_hash_str }));
+            if (baseline_size >= MaxDatagramLength || size_with_one <= baseline_size)
+            {
+                continue;
+            }
             auto const size_per_hash = size_with_one - baseline_size;
             auto const max_torrents_per_announce = (MaxDatagramLength - baseline_size) / size_per_hash;
             auto const torrents_this_announce = std::min(std::size(torrents), max_torrents_per_announce);
+            if (torrents_this_announce == 0)
+            {
+                continue;
+            }
             auto info_hash_strings = std::vector<std::string_view>{};
             info_hash_strings.reserve(torrents_this_announce);
             std::ranges::transform(

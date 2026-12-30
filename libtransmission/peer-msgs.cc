@@ -1509,16 +1509,23 @@ void tr_peerMsgsImpl::parse_ut_metadata(MessageReader& payload_in)
     if (tor_.is_private())
     {
         logwarn(this, "got ut metadata in private torrent, rejecting");
+        return;
     }
 
     switch (msg_type)
     {
     case MetadataMsgType::Data:
-        if (auto const piece_len = msg_end - serde.end(); piece * MetadataPieceSize + piece_len <= total_size)
         {
-            tor_.set_metadata_piece(piece, serde.end(), piece_len);
+            auto const piece_len = msg_end - serde.end();
+            auto const piece_count = total_size > 0 ? (total_size - 1) / MetadataPieceSize + 1 : int64_t{ 0 };
+            // Division-based check avoids signed overflow in `piece * MetadataPieceSize + piece_len`.
+            if (piece >= 0 && piece < piece_count && piece_len >= 0 && piece_len <= MetadataPieceSize &&
+                total_size >= piece_len && piece <= (total_size - piece_len) / MetadataPieceSize)
+            {
+                tor_.set_metadata_piece(piece, serde.end(), piece_len);
+            }
+            break;
         }
-        break;
 
     case MetadataMsgType::Request:
         if (auto& reqs = peer_requested_metadata_pieces_;

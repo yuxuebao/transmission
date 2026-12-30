@@ -12,6 +12,7 @@
 
 #include <small/set.hpp>
 
+#include "libtransmission/bandwidth.h"
 #include "libtransmission/bitfield.h"
 #include "libtransmission/block-info.h"
 #include "libtransmission/file-piece-map.h"
@@ -140,7 +141,13 @@ tr_file_piece_map::file_offset_t tr_file_piece_map::file_offset(uint64_t const o
     static constexpr auto Compare = CompareToSpan<uint64_t>{};
     auto const begin = std::begin(file_bytes_);
     auto const it = std::lower_bound(begin, std::end(file_bytes_), offset, Compare);
-    tr_file_index_t const file_index = std::distance(begin, it);
+    if (it == std::end(file_bytes_))
+    {
+        auto const last_index = std::empty(file_bytes_) ? tr_file_index_t{ 0U } :
+                                                          static_cast<tr_file_index_t>(std::size(file_bytes_) - 1U);
+        return file_offset_t{ last_index, 0U };
+    }
+    tr_file_index_t const file_index = static_cast<tr_file_index_t>(std::distance(begin, it));
     auto const file_offset = offset - it->begin;
     return file_offset_t{ file_index, file_offset };
 }
@@ -149,7 +156,7 @@ tr_file_piece_map::file_offset_t tr_file_piece_map::file_offset(uint64_t const o
 
 bool tr_file_priorities::set(tr_file_index_t const file, tr_priority_t const new_priority)
 {
-    if (file >= fpm_->file_count())
+    if (file >= fpm_->file_count() || !tr_isPriority(new_priority))
     {
         return false;
     }

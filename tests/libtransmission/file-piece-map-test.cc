@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef> // size_t
 #include <cstdint> // uint64_t
+#include <limits>
 #include <numeric>
 #include <vector>
 
@@ -89,6 +90,16 @@ TEST_F(FilePieceMapTest, fileOffset)
     file_offset = fpm.file_offset(TotalSize - 1);
     EXPECT_EQ(12U, file_offset.index);
     EXPECT_EQ(FileSizes[12] - 1, file_offset.offset);
+}
+
+TEST_F(FilePieceMapTest, fileOffsetOutOfBounds)
+{
+    auto const fpm = tr_file_piece_map{ block_info_, std::data(FileSizes), std::size(FileSizes) };
+    EXPECT_LT(fpm.file_offset(TotalSize).index, fpm.file_count());
+    EXPECT_LT(fpm.file_offset(std::numeric_limits<uint64_t>::max()).index, fpm.file_count());
+
+    auto const empty_fpm = tr_file_piece_map{ magnet_block_info_, nullptr, 0U };
+    EXPECT_EQ(0U, empty_fpm.file_offset(0U).index);
 }
 
 TEST_F(FilePieceMapTest, pieceSpan)
@@ -322,6 +333,10 @@ TEST_F(FilePieceMapTest, priorityBounds)
     EXPECT_FALSE(file_priorities.set(std::data(Files), std::size(Files), TR_PRI_LOW));
     EXPECT_EQ(TR_PRI_LOW, file_priorities.file_priority(1U));
     EXPECT_EQ(TR_PRI_LOW, file_priorities.file_priority(2U));
+
+    EXPECT_FALSE(file_priorities.set(3U, static_cast<tr_priority_t>(99)));
+    EXPECT_FALSE(file_priorities.set(3U, static_cast<tr_priority_t>(-2)));
+    EXPECT_EQ(TR_PRI_NORMAL, file_priorities.file_priority(3U));
 }
 
 TEST_F(FilePieceMapTest, wanted)

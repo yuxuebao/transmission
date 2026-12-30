@@ -10,6 +10,7 @@
 #include <ctime>
 #include <limits>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <fmt/format.h>
@@ -233,7 +234,8 @@ tr_resume::fields_t load_file_priorities(tr_variant::Map const& map, tr_torrent*
 
     for (tr_file_index_t i = 0; i < n; ++i)
     {
-        if (auto const priority = (*list)[i].value_if<int64_t>(); priority)
+        if (auto const priority = (*list)[i].value_if<int64_t>();
+            priority && *priority >= TR_PRI_LOW && *priority <= TR_PRI_HIGH)
         {
             tor->set_file_priority(i, static_cast<tr_priority_t>(*priority));
         }
@@ -706,7 +708,10 @@ tr_resume::fields_t load_from_file(tr_torrent* tor, tr_torrent::ResumeHelper& he
     {
         if (auto const i = map.value_if<int64_t>(TR_KEY_max_peers))
         {
-            tor->set_peer_limit(static_cast<uint16_t>(*i));
+            if (std::in_range<uint16_t>(*i))
+            {
+                tor->set_peer_limit(static_cast<uint16_t>(*i));
+            }
             fields_loaded |= tr_resume::MaxPeers;
         }
     }

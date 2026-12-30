@@ -387,7 +387,10 @@ void tr_announcerParseHttpAnnounceResponse(tr_announce_response& response, std::
             }
             else if (pathIs("peers"sv, ArrayKey, "port"sv))
             {
-                pex_.socket_address.port_.set_host(static_cast<uint16_t>(value));
+                if (value >= 1 && value <= 65535)
+                {
+                    pex_.socket_address.port_.set_host(static_cast<uint16_t>(value));
+                }
             }
             else
             {

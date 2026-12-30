@@ -72,22 +72,19 @@ size_t tr_bitfield::count_flags() const noexcept
 
 size_t tr_bitfield::count_flags(size_t begin, size_t end) const noexcept
 {
-    auto ret = size_t{};
-    size_t const first_byte = begin >> 3U;
-    size_t const last_byte = (end - 1) >> 3U;
-
-    if (bit_count_ == 0)
+    if (bit_count_ == 0 || begin >= end || std::empty(flags_))
     {
         return 0;
     }
+
+    auto ret = size_t{};
+    size_t const first_byte = begin >> 3U;
+    size_t const last_byte = (end - 1) >> 3U;
 
     if (first_byte >= std::size(flags_))
     {
         return 0;
     }
-
-    TR_ASSERT(begin < end);
-    TR_ASSERT(!std::empty(flags_));
 
     if (first_byte == last_byte)
     {
@@ -142,12 +139,17 @@ size_t tr_bitfield::count_flags(size_t begin, size_t end) const noexcept
         }
     }
 
-    TR_ASSERT(ret <= (begin - end));
+    TR_ASSERT(ret <= (end - begin));
     return ret;
 }
 
 size_t tr_bitfield::count(size_t begin, size_t end) const
 {
+    if (begin >= end)
+    {
+        return 0;
+    }
+
     if (has_all())
     {
         return end - begin;

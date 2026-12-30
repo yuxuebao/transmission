@@ -6,8 +6,10 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
-#include <cstring> /* for strcspn() */
+#include <cstdlib>
+#include <cstring> /* for strcspn(), strlen() */
 #include <ctime>
 #include <memory>
 #include <ranges>
@@ -292,7 +294,9 @@ void serve_file(struct evhttp_request* req, tr_rpc_server const* server, std::st
 
     if (auto error = tr_error{}; !tr_file_read(filename, content, &error))
     {
-        send_simple_response(req, HTTP_NOTFOUND, fmt::format("{} ({})", filename, error.message()).c_str());
+        // Don't leak filesystem paths or error details in the response body.
+        tr_logAddDebug(fmt::format("Couldn't serve web file '{}': {}", filename, error.message()));
+        send_simple_response(req, HTTP_NOTFOUND);
         return;
     }
 
@@ -346,7 +350,25 @@ void handle_web_client(struct evhttp_request* req, tr_rpc_server const* server)
         subpath = DefaultPage;
     }
 
-    if (tr_strv_contains(subpath, ".."sv))
+    // Percent-decode before validating so encoded separators or dot segments
+    // (e.g. %2e%2e%2f) cannot bypass the traversal check now or in the future.
+    auto const encoded_subpath = std::string{ subpath };
+    auto decoded_len = size_t{};
+    char* const raw_decoded = evhttp_uridecode(encoded_subpath.c_str(), 0, &decoded_len);
+    auto const decoded_holder = std::unique_ptr<char, decltype(&std::free)>{ raw_decoded, &std::free };
+    if (raw_decoded == nullptr)
+    {
+        send_simple_response(req, HTTP_NOTFOUND);
+        return;
+    }
+
+    auto const decoded = std::string_view{ raw_decoded, decoded_len };
+    auto const is_bad_path = decoded.size() != std::strlen(decoded.data()) || // embedded NUL (e.g. %00)
+        decoded.empty() || decoded.starts_with('/') || decoded.starts_with('\\') || tr_strv_contains(decoded, ".."sv) ||
+        tr_strv_contains(decoded, "\\"sv) ||
+        std::ranges::any_of(decoded, [](unsigned char const c) { return c < 0x20U || c == 0x7FU; });
+
+    if (is_bad_path)
     {
         if (auto* const con = evhttp_request_get_connection(req); con != nullptr)
         {
@@ -366,7 +388,7 @@ void handle_web_client(struct evhttp_request* req, tr_rpc_server const* server)
     }
     else
     {
-        serve_file(req, server, tr_pathbuf{ server->web_client_dir_, '/', subpath });
+        serve_file(req, server, tr_pathbuf{ server->web_client_dir_, '/', decoded });
     }
 }
 
@@ -394,9 +416,17 @@ void handle_rpc_from_json(struct evhttp_request* req, tr_rpc_server* server, std
 
 void handle_rpc(struct evhttp_request* req, tr_rpc_server* server)
 {
+    static auto constexpr MaxRpcBodySize = size_t{ 32 * 1024 * 1024 }; // 32 MiB
+
     if (auto const cmd = evhttp_request_get_command(req); cmd == EVHTTP_REQ_POST)
     {
         auto* const input_buffer = evhttp_request_get_input_buffer(req);
+        if (evbuffer_get_length(input_buffer) > MaxRpcBodySize)
+        {
+            send_simple_response(req, HTTP_ENTITYTOOLARGE);
+            return;
+        }
+
         auto json = std::string_view{ reinterpret_cast<char const*>(evbuffer_pullup(input_buffer, -1)),
                                       evbuffer_get_length(input_buffer) };
         handle_rpc_from_json(req, server, json);
@@ -542,16 +572,6 @@ void handle_request(struct evhttp_request* req, void* arg)
     evhttp_add_header(output_headers, "Server", MY_REALM);
     add_clickjacking_prevention_headers(output_headers);
 
-    if (server->is_anti_brute_force_enabled() && server->login_attempts_ >= server->settings().anti_brute_force_limit)
-    {
-        tr_logAddWarn(
-            fmt::format(
-                fmt::runtime(_("Rejected request from {host} (brute force protection active)")),
-                fmt::arg("host", remote_host)));
-        send_simple_response(req, HttpErrorForbidden);
-        return;
-    }
-
     if (!is_address_allowed(server, remote_host))
     {
         tr_logAddWarn(
@@ -567,23 +587,65 @@ void handle_request(struct evhttp_request* req, void* arg)
         return;
     }
 
-    if (!is_authorized(server, evhttp_find_header(input_headers, "Authorization")))
+    auto const is_authorized_request = is_authorized(server, evhttp_find_header(input_headers, "Authorization"));
+    if (server->is_anti_brute_force_enabled())
+    {
+        // Track failures per client IP with a time window: one attacker cannot
+        // lock out other clients, stale windows expire automatically, and valid
+        // credentials always pass and reset that IP's counter.
+        auto constexpr WindowSec = time_t{ 5 * 60 }; // 5 minutes
+        static auto constexpr MaxTrackedIPs = size_t{ 4096 };
+        auto const now = tr_time();
+        auto& attempts_map = server->login_attempts_;
+        auto const client_ip = std::string{ remote_host != nullptr ? remote_host : "" };
+
+        std::erase_if(
+            attempts_map,
+            [now, WindowSec](auto const& entry) { return now - entry.second.first_attempt_at >= WindowSec; });
+
+        auto it = attempts_map.find(client_ip);
+        if (is_authorized_request)
+        {
+            if (it != attempts_map.end())
+            {
+                attempts_map.erase(it);
+            }
+        }
+        else
+        {
+            auto const count = it != attempts_map.end() ? it->second.count : 0U;
+            if (count >= server->settings().anti_brute_force_limit)
+            {
+                tr_logAddWarn(
+                    fmt::format(
+                        fmt::runtime(_("Rejected request from {host} (brute force protection active)")),
+                        fmt::arg("host", remote_host)));
+                send_simple_response(req, HttpErrorForbidden);
+                return;
+            }
+
+            if (it == attempts_map.end())
+            {
+                if (attempts_map.size() >= MaxTrackedIPs)
+                {
+                    attempts_map.clear();
+                }
+                it = attempts_map.emplace(client_ip, tr_rpc_server::LoginAttemptWindow{ 0U, now }).first;
+            }
+            ++it->second.count;
+        }
+    }
+
+    if (!is_authorized_request)
     {
         tr_logAddWarn(
             fmt::format(
                 fmt::runtime(_("Rejected request from {host} (failed authentication)")),
                 fmt::arg("host", remote_host)));
         evhttp_add_header(output_headers, "WWW-Authenticate", "Basic realm=\"" MY_REALM "\"");
-        if (server->is_anti_brute_force_enabled())
-        {
-            ++server->login_attempts_;
-        }
-
         send_simple_response(req, HttpErrorUnauthorized);
         return;
     }
-
-    server->login_attempts_ = 0;
 
     // eg '/transmission/web/' and '/transmission/rpc'
     auto const& base_path = server->url();
@@ -593,16 +655,7 @@ void handle_request(struct evhttp_request* req, void* arg)
 
     auto const uri = std::string_view{ evhttp_request_get_uri(req) };
 
-    if (!tr_strv_starts_with(uri, base_path) || uri == deprecated_web_path)
-    {
-        evhttp_add_header(output_headers, "Location", web_base_path.c_str());
-        send_simple_response(req, HTTP_MOVEPERM, nullptr);
-    }
-    else if (tr_strv_starts_with(uri, web_base_path))
-    {
-        handle_web_client(req, server);
-    }
-    else if (!isHostnameAllowed(server, req))
+    if (!isHostnameAllowed(server, req))
     {
         static auto constexpr Body =
             "<p>Transmission received your request, but the hostname was unrecognized.</p>"
@@ -619,6 +672,15 @@ void handle_request(struct evhttp_request* req, void* arg)
             fmt::format(fmt::runtime(_("Rejected request from {host} (Host not whitelisted)")), fmt::arg("host", remote_host)));
         send_simple_response(req, 421, Body);
     }
+    else if (!tr_strv_starts_with(uri, base_path) || uri == deprecated_web_path)
+    {
+        evhttp_add_header(output_headers, "Location", web_base_path.c_str());
+        send_simple_response(req, HTTP_MOVEPERM, nullptr);
+    }
+    else if (tr_strv_starts_with(uri, web_base_path))
+    {
+        handle_web_client(req, server);
+    }
     else if (
         !uri.starts_with(rpc_base_path.sv()) ||
         (uri.size() != rpc_base_path.size() && uri.substr(rpc_base_path.size()) != "/"sv))
@@ -628,8 +690,7 @@ void handle_request(struct evhttp_request* req, void* arg)
                 fmt::runtime(_("Unknown URI from {host}: '{uri}'")),
                 fmt::arg("host", remote_host),
                 fmt::arg("uri", uri)));
-        // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage)
-        send_simple_response(req, HTTP_NOTFOUND, uri.data());
+        send_simple_response(req, HTTP_NOTFOUND);
     }
 #ifdef REQUIRE_SESSION_ID
     else if (!test_session_id(server, req))
@@ -972,7 +1033,7 @@ void tr_rpc_server::set_anti_brute_force_enabled(bool enabled) noexcept
 
     if (!enabled)
     {
-        login_attempts_ = 0;
+        login_attempts_.clear();
     }
 }
 

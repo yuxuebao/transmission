@@ -1311,9 +1311,9 @@ namespace make_torrent_field_helpers
             std::tie(err, errmsg) = set_file_dls(tor, true, *val);
         }
 
-        if (auto const val = args_in.value_if<int64_t>(TR_KEY_peer_limit); val)
+        if (auto const val = args_in.value_if<int64_t>(TR_KEY_peer_limit); val && std::in_range<uint16_t>(*val))
         {
-            tr_torrentSetPeerLimit(tor, *val);
+            tr_torrentSetPeerLimit(tor, static_cast<uint16_t>(*val));
         }
 
         if (auto const* val = args_in.find_if<tr_variant::Vector>(TR_KEY_priority_high);
@@ -1368,7 +1368,7 @@ namespace make_torrent_field_helpers
             tor->use_speed_limit(tr_direction::Up, *val);
         }
 
-        if (auto const val = args_in.value_if<int64_t>(TR_KEY_seed_idle_limit); val)
+        if (auto const val = args_in.value_if<int64_t>(TR_KEY_seed_idle_limit); val && std::in_range<uint16_t>(*val))
         {
             tor->set_idle_limit_minutes(static_cast<uint16_t>(*val));
         }
@@ -1835,7 +1835,7 @@ void torrentAdd(tr_session* session, tr_variant::Map const& args_in, tr_rpc_idle
         ctor.set_paused(TR_FORCE, *val);
     }
 
-    if (auto const val = args_in.value_if<int64_t>(TR_KEY_peer_limit); val)
+    if (auto const val = args_in.value_if<int64_t>(TR_KEY_peer_limit); val && std::in_range<uint16_t>(*val))
     {
         ctor.set_peer_limit(TR_FORCE, static_cast<uint16_t>(*val));
     }
