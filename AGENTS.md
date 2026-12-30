@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 ## Write from the reader's state
 
