@@ -72,7 +72,13 @@ size_t tr_bitfield::count_flags() const noexcept
 
 size_t tr_bitfield::count_flags(size_t begin, size_t end) const noexcept
 {
-    if (bit_count_ == 0 || begin >= end || std::empty(flags_))
+    if (bit_count_ == 0 || std::empty(flags_))
+    {
+        return 0;
+    }
+
+    end = std::min(end, bit_count_);
+    if (begin >= end)
     {
         return 0;
     }
@@ -145,6 +151,8 @@ size_t tr_bitfield::count_flags(size_t begin, size_t end) const noexcept
 
 size_t tr_bitfield::count(size_t begin, size_t end) const
 {
+    begin = std::min(begin, bit_count_);
+    end = std::min(end, bit_count_);
     if (begin >= end)
     {
         return 0;

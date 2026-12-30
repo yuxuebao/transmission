@@ -170,6 +170,13 @@ TEST(Bitfield, countInvalidRange)
     EXPECT_EQ(1U, bf.count(3U, 4U));
     EXPECT_EQ(2U, bf.count(0U, 100U));
 
+    auto all_set = tr_bitfield{ 100 };
+    all_set.set_span(0U, 100U);
+    EXPECT_EQ(100U, all_set.count(0U, 200U));
+    EXPECT_EQ(50U, all_set.count(50U, 150U));
+    EXPECT_EQ(0U, all_set.count(500U, 600U));
+    EXPECT_EQ(0U, all_set.count(100U, 200U));
+
     auto const zero = tr_bitfield{ 0 };
     EXPECT_EQ(0U, zero.count(0U, 0U));
     EXPECT_EQ(0U, zero.count(10U, 0U));
