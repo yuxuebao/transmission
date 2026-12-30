@@ -577,6 +577,8 @@ private:
         }
 
         // format is each line has host, a space char, and port number
+        // This is user-controlled local config, so loopback and private
+        // addresses are intentionally not filtered.
         static auto constexpr MaxBootstrapFileNodes = size_t{ 600 };
         auto const initial_node_count = std::size(nodes);
         auto line = std::string{};
@@ -605,6 +607,14 @@ private:
             else
             {
                 get_nodes_from_name(addrstr.c_str(), tr_port::from_host(static_cast<uint16_t>(hport)), nodes);
+
+                // A single hostname can resolve to multiple addresses, so enforce
+                // the limit after adding them and drop any excess endpoints.
+                if (std::size(nodes) - initial_node_count >= MaxBootstrapFileNodes)
+                {
+                    nodes.resize(initial_node_count + MaxBootstrapFileNodes);
+                    break;
+                }
             }
         }
     }
