@@ -17,6 +17,9 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0 // platforms without MSG_NOSIGNAL (e.g. macOS) use socket options like SO_NOSIGPIPE
+#endif
 #endif
 
 #include "test-fixtures.h"
@@ -197,7 +200,11 @@ TEST_F(WebTest, maxBodySizeAbortsOversizedResponse)
         };
         options.max_body_size = max_body_size;
         web->fetch(std::move(options));
-        EXPECT_EQ(std::future_status::ready, future.wait_for(15s));
+        if (future.wait_for(15s) != std::future_status::ready)
+        {
+            ADD_FAILURE() << "fetch timed out";
+            return tr_web::FetchResponse{};
+        }
         return future.get();
     };
 

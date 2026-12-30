@@ -1608,7 +1608,9 @@ void onBlocklistFetched(tr_web::FetchResponse const& web_response)
             (uint32_t{ trailer[3] } << 24);
         if (isize > 0 && isize <= MaxDecompressedBlocklistSize)
         {
-            initial_capacity = std::max<size_t>(isize, 64 * 1024);
+            // ISIZE comes from the untrusted gzip trailer and resize() zero-fills
+            // immediately; cap preallocation and let INSUFFICIENT_SPACE grow it.
+            initial_capacity = std::clamp<size_t>(isize, 64 * 1024, 8 * 1024 * 1024);
         }
     }
     content.resize(initial_capacity);

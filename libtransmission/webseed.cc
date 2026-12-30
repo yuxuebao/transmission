@@ -521,7 +521,9 @@ void tr_webseed_task::request_next_chunk()
     makeUrl(webseed_, tor.file_subpath(file_index), std::back_inserter(url));
     auto options = tr_web::FetchOptions{ url.sv(), on_partial_data_fetched, this };
     options.range.emplace(file_offset, file_offset + this_chunk - 1);
-    options.max_body_size = chunk_size_;
+    // Tolerate a slightly over-long 206 body: on_partial_data_fetched trims it to
+    // chunk_size_. The margin still bounds how much a server can push per response.
+    options.max_body_size = chunk_size_ + (64U * 1024U);
     options.speed_limit_tag = tor.id();
     options.on_data_received = [this](size_t const n_bytes)
     {
