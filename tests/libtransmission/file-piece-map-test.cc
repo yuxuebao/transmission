@@ -95,11 +95,17 @@ TEST_F(FilePieceMapTest, fileOffset)
 TEST_F(FilePieceMapTest, fileOffsetOutOfBounds)
 {
     auto const fpm = tr_file_piece_map{ block_info_, std::data(FileSizes), std::size(FileSizes) };
-    EXPECT_LT(fpm.file_offset(TotalSize).index, fpm.file_count());
-    EXPECT_LT(fpm.file_offset(std::numeric_limits<uint64_t>::max()).index, fpm.file_count());
+    auto const past_end = fpm.file_offset(TotalSize);
+    EXPECT_LT(past_end.index, fpm.file_count());
+    EXPECT_EQ(0U, past_end.offset);
+    auto const huge = fpm.file_offset(std::numeric_limits<uint64_t>::max());
+    EXPECT_LT(huge.index, fpm.file_count());
+    EXPECT_EQ(0U, huge.offset);
 
     auto const empty_fpm = tr_file_piece_map{ magnet_block_info_, nullptr, 0U };
-    EXPECT_EQ(0U, empty_fpm.file_offset(0U).index);
+    auto const empty_offset = empty_fpm.file_offset(0U);
+    EXPECT_EQ(0U, empty_offset.index);
+    EXPECT_EQ(0U, empty_offset.offset);
 }
 
 TEST_F(FilePieceMapTest, pieceSpan)

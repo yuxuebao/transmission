@@ -51,6 +51,9 @@ public:
 
     [[nodiscard]] file_span_t file_span_for_piece(tr_piece_index_t piece) const;
 
+    // Offsets at or past the end of the torrent map to the start of the last
+    // file ({0, 0} when there are no files); callers that may pass out-of-range
+    // offsets must validate them first.
     [[nodiscard]] file_offset_t file_offset(uint64_t offset) const;
 
     [[nodiscard]] constexpr size_t file_count() const
