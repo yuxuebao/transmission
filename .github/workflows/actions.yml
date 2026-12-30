@@ -3,9 +3,11 @@ on:
   push:
     branches:
       - 'main'
+      - 'develop'
   pull_request:
     branches:
       - 'main'
+      - 'develop'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -34,7 +36,7 @@ jobs:
         id: check-main-push
         run: |
           set -x
-          if [ "$GITHUB_EVENT_NAME" = 'push' ] && [ "$GITHUB_REF_NAME" = 'main' ]; then
+          if [ "$GITHUB_EVENT_NAME" = 'push' ] && { [ "$GITHUB_REF_NAME" = 'main' ] || [ "$GITHUB_REF_NAME" = 'develop' ]; }; then
             echo is-main-push=1 >> "$GITHUB_OUTPUT"
           else
             echo is-main-push=0 >> "$GITHUB_OUTPUT"
