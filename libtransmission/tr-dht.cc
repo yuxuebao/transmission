@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <tuple> // std::tie()
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -339,13 +340,11 @@ private:
 
     void on_announce_timer()
     {
-        auto const active_ids = mediator_.torrents_allowing_dht();
+        auto const active_ids_vec = mediator_.torrents_allowing_dht();
+        auto const active_ids = std::unordered_set<tr_torrent_id_t>{ active_ids_vec.begin(), active_ids_vec.end() };
 
         // Prune cached announce times for torrents that were removed or no longer allow DHT.
-        std::erase_if(
-            announce_times_,
-            [&active_ids](auto const& item)
-            { return std::ranges::find(active_ids, item.first) == std::ranges::end(active_ids); });
+        std::erase_if(announce_times_, [&active_ids](auto const& item) { return !active_ids.contains(item.first); });
 
         // don't announce if the swarm isn't ready
         if (swarm_status(AF_INET) < SwarmStatus::Poor && swarm_status(AF_INET6) < SwarmStatus::Poor)
@@ -578,9 +577,18 @@ private:
         }
 
         // format is each line has host, a space char, and port number
+        static auto constexpr MaxBootstrapFileNodes = size_t{ 600 };
+        auto const initial_node_count = std::size(nodes);
         auto line = std::string{};
         while (std::getline(in, line))
         {
+            // Bound endpoints resolved from one file so a huge file cannot
+            // stall startup with unbounded synchronous DNS lookups.
+            if (std::size(nodes) - initial_node_count >= MaxBootstrapFileNodes)
+            {
+                break;
+            }
+
             auto line_stream = std::istringstream{ line };
             auto addrstr = std::string{};
             auto hport = int{};
