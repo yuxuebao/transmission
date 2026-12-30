@@ -279,7 +279,18 @@ void tr_bitfield::set_has_all() noexcept
 
 void tr_bitfield::set_raw(uint8_t const* raw, size_t byte_count)
 {
-    flags_.assign(raw, raw + byte_count);
+    // Only keep bytes that fit in bit_count_. Oversized input would otherwise
+    // leave flags_ larger than expected and could make true_count_ exceed bit_count_.
+    byte_count = std::min(byte_count, getBytesNeededSafe(bit_count_));
+
+    if (byte_count == 0)
+    {
+        flags_.clear();
+    }
+    else
+    {
+        flags_.assign(raw, raw + byte_count);
+    }
 
     // ensure any excess bits at the end of the array are set to '0'.
     if (byte_count == getBytesNeededSafe(bit_count_))

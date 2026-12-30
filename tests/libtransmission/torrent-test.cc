@@ -15,8 +15,13 @@
 
 #include <libtransmission/transmission.h>
 
+#include <libtransmission/crypto-utils.h>
+#include <libtransmission/file-utils.h>
+#include <libtransmission/file.h>
 #include <libtransmission/log.h>
 #include <libtransmission/torrent.h>
+#include <libtransmission/torrent-metainfo.h>
+#include <libtransmission/utils.h>
 
 #include "test-fixtures.h"
 
@@ -40,6 +45,30 @@ auto constexpr TorFilenames = std::array{
     return future;
 }
 } // namespace
+
+TEST_F(TorrentTest, resumeWithEmptyTimeCheckedListDoesNotCrash)
+{
+    auto const benc = tr_base64_decode(zeroTorrentBencBase64());
+    auto* ctor = tr_ctorNew(session_);
+    ASSERT_TRUE(ctor->set_metainfo(benc));
+    tr_ctorSetPaused(ctor, TR_FORCE, true);
+
+    // time_checked for 3 files: [10, <empty list>, 20]. The middle empty list
+    // previously triggered an out-of-bounds (*ll)[0] access in load_progress.
+    std::string const resume_benc =
+        "d12:time_checkedl"
+        "i10e"
+        "le"
+        "i20e"
+        "ee";
+    auto const resume_path = ctor->metainfo().resume_file(session_->resumeDir());
+    tr_sys_dir_create(tr_sys_path_dirname(resume_path), TR_SYS_DIR_CREATE_PARENTS, 0700);
+    ASSERT_TRUE(tr_file_save(resume_path, resume_benc));
+
+    auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
+    EXPECT_NE(nullptr, tor);
+    tr_ctorFree(ctor);
+}
 
 TEST_F(TorrentTest, queueMoveUp)
 {

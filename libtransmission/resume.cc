@@ -544,7 +544,7 @@ tr_resume::fields_t load_progress(tr_variant::Map const& map, tr_torrent* tor, t
             {
                 time_checked = static_cast<time_t>(*t);
             }
-            else if (auto const* ll = b.get_if<tr_variant::Vector>(); ll != nullptr)
+            else if (auto const* ll = b.get_if<tr_variant::Vector>(); ll != nullptr && !ll->empty())
             {
                 // The first element (idx 0) stores a base value for all piece timestamps,
                 // which would be the value of the smallest piece timestamp minus 1.

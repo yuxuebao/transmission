@@ -83,6 +83,11 @@ public:
         // Maximum time to wait before timeout
         std::chrono::seconds timeout_secs = DefaultTimeoutSecs;
 
+        // Maximum allowed size of the buffered response body in bytes.
+        // If exceeded, the transfer is aborted and reported as a failure
+        // (FetchResponse::status == 0, body cleared). 0 disables the limit.
+        size_t max_body_size = DefaultMaxBodySize;
+
         // Called periodically by the web internals when data is received.
         // Used by webseeds to report to tr_bandwidth for data xfer stats
         std::function<void(size_t /*n_bytes*/)> on_data_received;
@@ -91,6 +96,7 @@ public:
         IPProtocol ip_proto = IPProtocol::ANY;
 
         static auto constexpr DefaultTimeoutSecs = std::chrono::seconds{ 120 };
+        static auto constexpr DefaultMaxBodySize = size_t{ 64 * 1024 * 1024 }; // 64 MiB
     };
 
     void fetch(FetchOptions&& options);

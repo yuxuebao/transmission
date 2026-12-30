@@ -335,6 +335,11 @@ public:
             return options_.timeout_secs;
         }
 
+        [[nodiscard]] constexpr size_t maxBodySize() const noexcept
+        {
+            return options_.max_body_size;
+        }
+
         [[nodiscard]] constexpr auto ipProtocol() const
         {
             switch (options_.ip_proto)
@@ -396,6 +401,7 @@ public:
 
         tr_web::Impl& impl;
         tr_web::FetchResponse response;
+        bool body_too_large = false;
 
     private:
         void easy_dispose(CURL* easy)
@@ -555,6 +561,20 @@ public:
             }
         }
 
+        if (auto const max_body_size = task->maxBodySize(); max_body_size != 0 &&
+            (task->response.body.size() > max_body_size || bytes_used > max_body_size - task->response.body.size()))
+        {
+            tr_logAddWarn(
+                fmt::format(
+                    fmt::runtime(_("Couldn't fetch '{url}': response body exceeded the {max_size} byte limit")),
+                    fmt::arg("url", task->url()),
+                    fmt::arg("max_size", max_body_size)));
+            task->body_too_large = true;
+
+            // Tell curl to error out (aborts with CURLE_WRITE_ERROR).
+            return bytes_used + 1;
+        }
+
         task->add_data(data, bytes_used);
         return bytes_used;
     }
@@ -637,6 +657,10 @@ public:
         }
 
         (void)curl_easy_setopt(e, CURLOPT_TIMEOUT, static_cast<long>(task.timeoutSecs().count()));
+        if (auto const max_body_size = task.maxBodySize(); max_body_size > 0)
+        {
+            (void)curl_easy_setopt(e, CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(max_body_size));
+        }
         (void)curl_easy_setopt(e, CURLOPT_URL, task.url().c_str());
         (void)curl_easy_setopt(e, CURLOPT_VERBOSE, curl_verbose ? 1L : 0L);
         (void)curl_easy_setopt(e, CURLOPT_WRITEDATA, &task);
@@ -853,6 +877,14 @@ public:
                     task->response.did_connect = task->response.status > 0 || req_bytes_sent > 0;
                     task->response.did_timeout = task->response.status == 0 &&
                         std::chrono::duration<double>(total_time) >= task->timeoutSecs();
+                    if (task->body_too_large || msg->data.result == CURLE_FILESIZE_EXCEEDED)
+                    {
+                        // HTTP status may still be 200 since the server responded;
+                        // report a failed fetch and drop the partial body.
+                        task->response.status = 0;
+                        task->response.did_timeout = false;
+                        task->response.body.clear();
+                    }
                     task->response.primary_ip = primary_ip;
                     curl_multi_remove_handle(multi.get(), e);
                     remove_task(*task);

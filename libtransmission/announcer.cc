@@ -775,6 +775,16 @@ time_t tr_announcerNextManualAnnounce(tr_torrent const* tor)
 
 namespace
 {
+// Bound tracker-supplied intervals to a sane range to prevent negative values,
+// request flooding (tiny intervals), or signed overflow in now + interval (huge values).
+auto constexpr MinTrackerIntervalSec = time_t{ 30 };
+auto constexpr MaxTrackerIntervalSec = time_t{ 24 * 60 * 60 }; // 1 day
+
+[[nodiscard]] constexpr time_t clamp_tracker_interval(time_t const interval) noexcept
+{
+    return std::clamp(interval, MinTrackerIntervalSec, MaxTrackerIntervalSec);
+}
+
 namespace announce_helpers
 {
 void tr_logAddTrace_tier_announce_queue(tr_tier const* tier)
@@ -904,7 +914,7 @@ void on_announce_error(tr_tier* tier, std::string_view err, tr_announce_event e,
     else
     {
         /* schedule a reannounce */
-        interval = std::max(interval, current_tracker->getRetryInterval());
+        interval = clamp_tracker_interval(std::max(interval, current_tracker->getRetryInterval()));
         tr_logAddWarnTier(
             tier,
             fmt::format(
@@ -1024,12 +1034,12 @@ void tr_announcer_impl::onAnnounceDone(
     // https://github.com/arvidn/libtorrent/issues/5084#issuecomment-688516452
     if (response.min_interval != 0)
     {
-        tier->announceMinIntervalSec = response.min_interval;
+        tier->announceMinIntervalSec = clamp_tracker_interval(response.min_interval);
     }
 
     if (response.interval != 0)
     {
-        tier->announceIntervalSec = response.interval;
+        tier->announceIntervalSec = clamp_tracker_interval(response.interval);
     }
 
     tier->lastAnnounceTime = now;

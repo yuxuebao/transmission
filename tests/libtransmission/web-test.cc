@@ -13,6 +13,12 @@
 
 #include <libtransmission/web.h>
 
+#ifndef _WIN32
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <unistd.h>
+#endif
+
 #include "test-fixtures.h"
 
 using namespace std::literals;
@@ -92,6 +98,123 @@ TEST_F(WebTest, startShutdownThenDestroyDoesNotHang)
             }
         });
 }
+
+#ifndef _WIN32
+TEST_F(WebTest, maxBodySizeAbortsOversizedResponse)
+{
+    // Minimal loopback HTTP/1.1 server serving three fixed responses:
+    // /large -> 65536 bytes with Content-Length (exceeds 1024-byte limit, curl pre-aborts),
+    // /unframed-large -> 65536 bytes without Content-Length (exceeds 1024-byte limit via write callback),
+    // /small -> 64 bytes.
+    auto const listen_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    ASSERT_GE(listen_fd, 0);
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = 0;
+    ASSERT_EQ(0, ::bind(listen_fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)));
+    ASSERT_EQ(0, ::listen(listen_fd, 4));
+
+    socklen_t addr_len = sizeof(addr);
+    ASSERT_EQ(0, ::getsockname(listen_fd, reinterpret_cast<sockaddr*>(&addr), &addr_len));
+    auto const port = ntohs(addr.sin_port);
+
+    auto server = std::thread{ [listen_fd]()
+                               {
+                                   auto constexpr TimeoutSec = 10;
+                                   for (int i = 0; i < 3; ++i)
+                                   {
+                                       auto const client_fd = ::accept(listen_fd, nullptr, nullptr);
+                                       if (client_fd < 0)
+                                       {
+                                           return;
+                                       }
+                                       auto tv = timeval{ TimeoutSec, 0 };
+                                       (void)::setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+                                       std::string req;
+                                       char buf[1024];
+                                       while (req.find("\r\n\r\n") == std::string::npos && std::size(req) < 16384)
+                                       {
+                                           auto const n = ::recv(client_fd, buf, sizeof(buf), 0);
+                                           if (n <= 0)
+                                           {
+                                               break;
+                                           }
+                                           req.append(buf, static_cast<size_t>(n));
+                                       }
+
+                                       bool const is_small = req.find("/small") != std::string::npos;
+                                       bool const is_unframed = req.find("/unframed-large") != std::string::npos;
+                                       auto const payload_size = is_small ? size_t{ 64 } : size_t{ 65536 };
+                                       std::string header = is_unframed ?
+                                           "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" :
+                                           "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(payload_size) +
+                                               "\r\nConnection: close\r\n\r\n";
+                                       std::string out = std::move(header);
+                                       out.append(payload_size, 'x');
+
+                                       size_t sent = 0;
+                                       while (sent < out.size())
+                                       {
+                                           auto const n = ::send(client_fd, out.data() + sent, out.size() - sent, MSG_NOSIGNAL);
+                                           if (n <= 0)
+                                           {
+                                               break; // client aborted after exceeding its body limit
+                                           }
+                                           sent += static_cast<size_t>(n);
+                                       }
+                                       (void)::shutdown(client_fd, SHUT_RDWR);
+                                       (void)::close(client_fd);
+                                   }
+                               } };
+
+    struct ServerGuard
+    {
+        int fd;
+        std::thread& t;
+        ~ServerGuard()
+        {
+            (void)::close(fd);
+            t.join();
+        }
+    } guard{ listen_fd, server };
+
+    auto mediator = tr_web::Mediator{};
+    auto web = tr_web::create(mediator);
+    auto const base_url = "http://127.0.0.1:" + std::to_string(port);
+
+    auto const run_fetch = [&](std::string const& path, size_t max_body_size)
+    {
+        auto promise = std::promise<tr_web::FetchResponse>{};
+        auto future = promise.get_future();
+        auto options = tr_web::FetchOptions{
+            base_url + path,
+            [&promise](tr_web::FetchResponse const& r) { promise.set_value(r); },
+            nullptr,
+            10s,
+        };
+        options.max_body_size = max_body_size;
+        web->fetch(std::move(options));
+        EXPECT_EQ(std::future_status::ready, future.wait_for(15s));
+        return future.get();
+    };
+
+    auto const large = run_fetch("/large", 1024);
+    EXPECT_EQ(0, large.status);
+    EXPECT_TRUE(large.body.empty());
+
+    auto const unframed_large = run_fetch("/unframed-large", 1024);
+    EXPECT_EQ(0, unframed_large.status);
+    EXPECT_TRUE(unframed_large.body.empty());
+
+    auto const small = run_fetch("/small", 1024);
+    EXPECT_EQ(200, small.status);
+    EXPECT_EQ(64U, small.body.size());
+}
+
+#endif // !_WIN32
 
 TEST_F(WebTest, destroyWithTaskInFlightDoesNotHang)
 {

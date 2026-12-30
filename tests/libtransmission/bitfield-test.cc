@@ -135,6 +135,26 @@ TEST(Bitfield, setRaw)
     EXPECT_EQ(1 << 7, raw[0]);
 }
 
+TEST(Bitfield, setRawOversized)
+{
+    auto const raw = std::vector<uint8_t>(1024, 0xFF);
+
+    // More bytes than bit_count_ needs: excess bytes must be ignored.
+    auto bf = tr_bitfield{ 10 };
+    bf.set_raw(std::data(raw), std::size(raw));
+    EXPECT_EQ(10U, bf.size());
+    EXPECT_EQ(10U, bf.count());
+    EXPECT_TRUE(bf.has_all());
+    EXPECT_TRUE(bf.is_valid());
+    EXPECT_EQ(2U, std::size(bf.raw()));
+
+    // Zero-sized bitfield: nothing may be allocated or counted.
+    auto empty = tr_bitfield{ 0 };
+    empty.set_raw(std::data(raw), std::size(raw));
+    EXPECT_EQ(0U, empty.count());
+    EXPECT_TRUE(std::empty(empty.raw()));
+}
+
 TEST(Bitfield, bitfields)
 {
     unsigned int const bitcount = 500;

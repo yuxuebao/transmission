@@ -1585,15 +1585,41 @@ void onBlocklistFetched(tr_web::FetchResponse const& web_response)
         return;
     }
 
+    // Cap both compressed download and decompressed size to prevent gzip bombs
+    // from exhausting memory or blocking the session thread without bound.
+    static auto constexpr MaxCompressedBlocklistSize = size_t{ 128 * 1024 * 1024 }; // 128 MiB
+    static auto constexpr MaxDecompressedBlocklistSize = size_t{ 256 * 1024 * 1024 }; // 256 MiB
+    if (std::size(body) > MaxCompressedBlocklistSize)
+    {
+        tr_rpc_idle_done(data, Error::INVALID_BLOCKLIST_DATA, {});
+        return;
+    }
+
     // see if we need to decompress the content
     auto content = std::vector<char>{};
-    content.resize(1024 * 128);
+    size_t initial_capacity = 1024 * 128;
+
+    // A gzip trailer's last 4 bytes hold the uncompressed size modulo 2^32 (ISIZE).
+    // Using it when plausible lets normal blocklists decompress in a single pass.
+    if (std::size(body) >= 18 && static_cast<uint8_t>(body[0]) == 0x1F && static_cast<uint8_t>(body[1]) == 0x8B)
+    {
+        auto const* const trailer = reinterpret_cast<uint8_t const*>(std::data(body)) + std::size(body) - 4;
+        uint32_t const isize = uint32_t{ trailer[0] } | (uint32_t{ trailer[1] } << 8) | (uint32_t{ trailer[2] } << 16) |
+            (uint32_t{ trailer[3] } << 24);
+        if (isize > 0 && isize <= MaxDecompressedBlocklistSize)
+        {
+            initial_capacity = std::max<size_t>(isize, 64 * 1024);
+        }
+    }
+    content.resize(initial_capacity);
+
+    auto decompressor = std::unique_ptr<libdeflate_decompressor, void (*)(libdeflate_decompressor*)>{
+        libdeflate_alloc_decompressor(),
+        libdeflate_free_decompressor
+    };
+
     for (;;)
     {
-        auto decompressor = std::unique_ptr<libdeflate_decompressor, void (*)(libdeflate_decompressor*)>{
-            libdeflate_alloc_decompressor(),
-            libdeflate_free_decompressor
-        };
         auto actual_size = size_t{};
         auto const decompress_result = libdeflate_gzip_decompress(
             decompressor.get(),
@@ -1605,8 +1631,14 @@ void onBlocklistFetched(tr_web::FetchResponse const& web_response)
         switch (decompress_result)
         {
         case LIBDEFLATE_INSUFFICIENT_SPACE:
-            // need a bigger buffer
-            content.resize(content.size() * 2);
+            if (std::size(content) >= MaxDecompressedBlocklistSize)
+            {
+                tr_logAddWarn(_("Blocklist decompressed size exceeds the maximum allowed size"));
+                tr_rpc_idle_done(data, Error::INVALID_BLOCKLIST_DATA, {});
+                return;
+            }
+            // need a bigger buffer (bounded by MaxDecompressedBlocklistSize)
+            content.resize(std::min(content.size() * 2, MaxDecompressedBlocklistSize));
             continue;
 
         case LIBDEFLATE_BAD_DATA:
@@ -1620,7 +1652,8 @@ void onBlocklistFetched(tr_web::FetchResponse const& web_response)
             break;
 
         default:
-            break;
+            tr_rpc_idle_done(data, Error::INVALID_BLOCKLIST_DATA, {});
+            return;
         }
         break;
     }
@@ -1655,12 +1688,13 @@ void onBlocklistFetched(tr_web::FetchResponse const& web_response)
 
 void blocklistUpdate(tr_session* session, tr_variant::Map const& /*args_in*/, struct tr_rpc_idle_data* idle_data)
 {
-    session->fetch(
-        {
-            session->blocklistUrl(),
-            [](tr_web::FetchResponse const& r) { onBlocklistFetched(r); },
-            idle_data,
-        });
+    auto options = tr_web::FetchOptions{
+        session->blocklistUrl(),
+        [](tr_web::FetchResponse const& r) { onBlocklistFetched(r); },
+        idle_data,
+    };
+    options.max_body_size = 128 * 1024 * 1024; // 128 MiB
+    session->fetch(std::move(options));
 }
 
 // ---
@@ -1875,6 +1909,7 @@ void torrentAdd(tr_session* session, tr_variant::Map const& args_in, tr_rpc_idle
             d,
         };
         options.cookies = cookies;
+        options.max_body_size = 32 * 1024 * 1024; // 32 MiB is generous for a .torrent file
         session->fetch(std::move(options));
         return;
     }
