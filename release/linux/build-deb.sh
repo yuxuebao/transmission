@@ -177,10 +177,16 @@ cat > "$WORK_ROOT/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
 
-if ! getent passwd transmission >/dev/null; then
-    adduser --system --group --home /var/lib/transmission-daemon --no-create-home --quiet transmission
+if ! getent passwd debian-transmission >/dev/null; then
+    adduser --system --group --home /var/lib/transmission-daemon --no-create-home --quiet debian-transmission
 fi
-install -d -o transmission -g transmission -m 750 /var/lib/transmission-daemon
+# Only create the state dir when it does not exist yet. Never chown an
+# existing dir: the service may run as a different user (e.g. the
+# debian-transmission convention or a unit drop-in), and resetting
+# ownership here breaks daemon access to its config/state.
+if [ ! -d /var/lib/transmission-daemon ]; then
+    install -d -o debian-transmission -g debian-transmission -m 750 /var/lib/transmission-daemon
+fi
 if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload >/dev/null 2>&1 || true
 fi
