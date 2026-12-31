@@ -395,6 +395,27 @@ TEST_F(VariantTest, bencSortWhenSerializing)
     EXPECT_EQ(ExpectedOut, serde.to_string(*var));
 }
 
+TEST_F(VariantTest, bencSerializesRealsAsStrings)
+{
+    auto serde = tr_variant_serde::benc();
+    EXPECT_EQ("8:0.250000"sv, serde.to_string(tr_variant{ 0.25 }));
+
+    // 1e300 in fixed notation: 301 integer digits, the point, 6 decimals
+    auto const big = serde.to_string(tr_variant{ 1e300 });
+    EXPECT_EQ("308:1000"sv, std::string_view{ big }.substr(0, 8));
+    EXPECT_EQ(std::size("308:"sv) + 308U, std::size(big));
+
+    for (auto const val : { 1e56, 1e57, -1e56, std::numeric_limits<double>::max(), -std::numeric_limits<double>::max() })
+    {
+        auto const benc = serde.to_string(tr_variant{ val });
+        auto const parsed = serde.parse(benc);
+        ASSERT_TRUE(parsed.has_value());
+        auto const roundtrip = parsed->value_if<double>();
+        ASSERT_TRUE(roundtrip.has_value());
+        EXPECT_DOUBLE_EQ(val, *roundtrip);
+    }
+}
+
 TEST_F(VariantTest, bencMalformedTooManyEndings)
 {
     static auto constexpr In = "leee"sv;
