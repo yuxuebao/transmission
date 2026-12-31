@@ -57,7 +57,10 @@ from the diff.
 
 ## Pushing and pull requests
 
-Do not push, and do not open a pull request, until a human has reviewed the
-changes and explicitly vouched for them. Commit locally and report instead.
-An approval covers only the push it was given for; do not reuse it for
-later changes.
+Within a task directly assigned by the local maintainer, commit locally, run
+the local checks (style, build and tests), and push `origin/develop` without
+requesting per-push approval. Do not open pull requests. Pushing `main`,
+creating or deleting tags, triggering a Release, force-pushing, rewriting
+pushed history, and changing CI or configuration still require explicit human
+review and approval; an approval covers only the action it was given for and
+must not be reused for later changes.
