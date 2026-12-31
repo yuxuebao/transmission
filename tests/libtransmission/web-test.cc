@@ -3,6 +3,7 @@
 // or any future license endorsed by Mnemosyne LLC.
 // License text can be found in the licenses/ folder.
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdlib> // std::abort()
@@ -137,19 +138,19 @@ TEST_F(WebTest, maxBodySizeAbortsOversizedResponse)
                                        auto const one = 1;
                                        (void)::setsockopt(client_fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
 #endif
-                                       auto tv = timeval{ TimeoutSec, 0 };
+                                       auto tv = timeval{ .tv_sec = TimeoutSec, .tv_usec = 0 };
                                        (void)::setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
                                        std::string req;
-                                       char buf[1024];
+                                       auto buf = std::array<char, 1024>{};
                                        while (req.find("\r\n\r\n") == std::string::npos && std::size(req) < 16384)
                                        {
-                                           auto const n = ::recv(client_fd, buf, sizeof(buf), 0);
+                                           auto const n = ::recv(client_fd, buf.data(), buf.size(), 0);
                                            if (n <= 0)
                                            {
                                                break;
                                            }
-                                           req.append(buf, static_cast<size_t>(n));
+                                           req.append(buf.data(), static_cast<size_t>(n));
                                        }
 
                                        bool const is_small = req.find("/small") != std::string::npos;
@@ -177,16 +178,29 @@ TEST_F(WebTest, maxBodySizeAbortsOversizedResponse)
                                    }
                                } };
 
-    struct ServerGuard
+    class ServerGuard
     {
-        int fd;
-        std::thread& t;
+    public:
+        ServerGuard(int fd, std::thread& t)
+            : fd_{ fd }
+            , t_{ t }
+        {
+        }
+        ServerGuard(ServerGuard const&) = delete;
+        ServerGuard(ServerGuard&&) = delete;
+        ServerGuard& operator=(ServerGuard const&) = delete;
+        ServerGuard& operator=(ServerGuard&&) = delete;
         ~ServerGuard()
         {
-            (void)::close(fd);
-            t.join();
+            (void)::close(fd_);
+            t_.join();
         }
-    } guard{ listen_fd, server };
+
+    private:
+        int const fd_;
+        std::thread& t_;
+    };
+    auto const guard = ServerGuard{ listen_fd, server };
 
     auto mediator = tr_web::Mediator{};
     auto web = tr_web::create(mediator);

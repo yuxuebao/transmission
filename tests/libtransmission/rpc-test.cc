@@ -1127,7 +1127,7 @@ TEST_F(RpcTest, torrentPeerAndIdleLimitsRejectOutOfRangeUint16)
     auto const run_torrent_set = [&](tr_variant::Map params)
     {
         auto ids = tr_variant::Vector{};
-        ids.emplace_back(int64_t(tor->id()));
+        ids.emplace_back(static_cast<int64_t>(tor->id()));
         params.try_emplace(TR_KEY_ids, std::move(ids));
         auto request_map = tr_variant::Map{ 4U };
         request_map.try_emplace(TR_KEY_jsonrpc, JsonRpc::Version);

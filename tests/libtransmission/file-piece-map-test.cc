@@ -340,7 +340,10 @@ TEST_F(FilePieceMapTest, priorityBounds)
     EXPECT_EQ(TR_PRI_LOW, file_priorities.file_priority(1U));
     EXPECT_EQ(TR_PRI_LOW, file_priorities.file_priority(2U));
 
+    // Out-of-range priorities are cast deliberately to verify set() rejects them.
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
     EXPECT_FALSE(file_priorities.set(3U, static_cast<tr_priority_t>(99)));
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
     EXPECT_FALSE(file_priorities.set(3U, static_cast<tr_priority_t>(-2)));
     EXPECT_EQ(TR_PRI_NORMAL, file_priorities.file_priority(3U));
 }
