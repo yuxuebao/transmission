@@ -106,21 +106,24 @@ TEST_F(TorrentMetainfoTest, lengthAndFilesAreMutuallyExclusive)
     // Include both key orders, zero and nonmatching lengths, empty file lists,
     // valid nested file lengths, and the existing missing-key rejection.
     static constexpr auto Tests = std::array<LocalTest, 7U>{ {
-        { "d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv, true },
-        { "d4:infod5:filesld6:lengthi1e4:pathl1:aeee"
-          "4:name1:b12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv,
-          true },
-        { "d4:infod5:filesld6:lengthi1e4:pathl1:aeee6:lengthi1e"
-          "4:name1:b12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv,
-          false },
-        { "d4:infod6:lengthi2e5:filesld6:lengthi1e4:pathl1:aeee"
-          "4:name1:b12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv,
-          false },
-        { "d4:infod5:filesld6:lengthi1e4:pathl1:aeee6:lengthi0e"
-          "4:name1:b12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv,
-          false },
-        { "d4:infod5:filesle6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv, false },
-        { "d4:infod4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv, false },
+        { .benc = "d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv,
+          .expected_parse_result = true },
+        { .benc = "d4:infod5:filesld6:lengthi1e4:pathl1:aeee"
+                  "4:name1:b12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv,
+          .expected_parse_result = true },
+        { .benc = "d4:infod5:filesld6:lengthi1e4:pathl1:aeee6:lengthi1e"
+                  "4:name1:b12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv,
+          .expected_parse_result = false },
+        { .benc = "d4:infod6:lengthi2e5:filesld6:lengthi1e4:pathl1:aeee"
+                  "4:name1:b12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv,
+          .expected_parse_result = false },
+        { .benc = "d4:infod5:filesld6:lengthi1e4:pathl1:aeee6:lengthi0e"
+                  "4:name1:b12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv,
+          .expected_parse_result = false },
+        { .benc = "d4:infod5:filesle6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv,
+          .expected_parse_result = false },
+        { .benc = "d4:infod4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"sv,
+          .expected_parse_result = false },
     } };
 
     for (auto const& [benc, expected] : Tests)
