@@ -95,6 +95,14 @@ if [[ "$VARIANT" == "daemon-cli" ]]; then
     fi
 fi
 
+# Debian convention: run the daemon as debian-transmission (the user our
+# postinst creates), not upstream's 'transmission'. A fresh install has no
+# drop-in to override the unit, so the unit itself must name the right user.
+UNIT="$WORK_ROOT/usr/lib/systemd/system/transmission-daemon.service"
+if [[ -f "$UNIT" ]]; then
+    sed -i 's/^User=transmission$/User=debian-transmission/' "$UNIT"
+fi
+
 # dpkg-shlibdeps expects a debian/control file and binaries relative to it.
 mkdir -p "$WORK_ROOT/debian"
 cat > "$WORK_ROOT/debian/control" <<'EOF'
