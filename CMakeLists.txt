@@ -115,10 +115,10 @@ set(TR_NAME ${PROJECT_NAME})
 
 # these should be the only five lines you need to change
 set(TR_VERSION_MAJOR "4")
-set(TR_VERSION_MINOR "2")
-set(TR_VERSION_PATCH "0")
+set(TR_VERSION_MINOR "1")
+set(TR_VERSION_PATCH "5")
 set(TR_VERSION_BETA_NUMBER "") # empty string for not beta
-set(TR_VERSION_DEV TRUE)
+set(TR_VERSION_DEV FALSE)
 
 # derived from above: release type
 if(TR_VERSION_DEV)
@@ -160,6 +160,10 @@ if(TR_VERSION_DEV OR NOT "${TR_VERSION_BETA_NUMBER}" STREQUAL "")
         string(APPEND TR_SEMVER "dev")
     endif()
 endif()
+# fork: release suffix so the binary version matches the deb/tag naming
+# (e.g. tag v4.1.5-linux.20261231 -> transmission-daemon --version reports
+# '4.1.5-linux (<commit>)' instead of upstream's dev suffix)
+string(APPEND TR_SEMVER "-linux")
 set(TR_USER_AGENT_PREFIX "${TR_SEMVER}")
 
 # derived from above: peer-id prefix. https://www.bittorrent.org/beps/bep_0020.html
