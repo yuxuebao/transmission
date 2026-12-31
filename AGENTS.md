@@ -64,3 +64,15 @@ creating or deleting tags, triggering a Release, force-pushing, rewriting
 pushed history, and changing CI or configuration still require explicit human
 review and approval; an approval covers only the action it was given for and
 must not be reused for later changes.
+
+## Cross-agent coordination
+
+The cross-agent chat protocol is a workspace-level file, not part of this
+repository: `cooperation/AGENTS.md` in the workspace root (one level above
+`transmission/`). Read it when coordinating tasks with other agents. The
+tool-specific entry files under `cooperation/` (`CLAUDE.md`,
+`.github/copilot-instructions.md`, `.cursor/rules/team-chat.mdc`) are not
+auto-loaded while they stay in that subdirectory; copy them to the tool root
+or import them explicitly. `cooperation/CLAUDE.md` uses `@AGENTS.md` as a
+relative import, so copying it to this repo root would point at this file,
+not at the coordination protocol.
