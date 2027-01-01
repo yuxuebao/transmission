@@ -247,6 +247,8 @@ export class Inspector extends EventTarget {
     return torrents.some((tor) => !tor.hasExtraInfo());
   }
 
+  // Share one InfoExtra request window between the periodic refresh
+  // and the Files tab's placeholder retry.
   _takeExtraInfoRequestSlot() {
     const now = Date.now();
     if (now - this.extra_info_request_time < 3000) {
