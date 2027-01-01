@@ -30,7 +30,7 @@ jobs:
         id: check-main-push
         run: |
           set -x # echo all executed commands to the terminal
-          if [ "$GITHUB_EVENT_NAME" = 'push' ] && { [ "$GITHUB_REF_NAME" = 'main' ] || [ "$GITHUB_REF_NAME" = 'develop' ]; }; then
+          if [ "$GITHUB_EVENT_NAME" = 'push' ] && [ "$GITHUB_REF_NAME" = 'main' ]; then
             echo is-main-push=1 >> "$GITHUB_OUTPUT"
           else
             echo is-main-push=0 >> "$GITHUB_OUTPUT"
@@ -102,7 +102,29 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 2 # >1 needed for merge base
+      - name: Get NPM
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+      - name: Check generated files match sources
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          set -x # echo all executed commands to the terminal
+          set -e # abort if any command fails
+          npm --prefix web ci
+          npm --prefix web run build
+          npm --prefix web run generate-buildonly
+          git diff --exit-code -- \
+              web/package.json.buildonly \
+              web/public_html/transmission-app.css \
+              web/public_html/transmission-app.css.LEGAL.txt \
+              web/public_html/transmission-app.css.map \
+              web/public_html/transmission-app.js \
+              web/public_html/transmission-app.js.LEGAL.txt \
+              web/public_html/transmission-app.js.map
       - name: Check for changes to generated files
+        if: ${{ github.event_name != 'push' }}
         run: |
           git fetch --quiet --depth=1 origin "$GITHUB_BASE_REF"
           set -e # abort if diff --exit-code fails
