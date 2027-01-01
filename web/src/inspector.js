@@ -237,6 +237,7 @@ export class Inspector extends EventTarget {
     // Fetch detailed data immediately when requested
     // (initial load or selection changes)
     if (isInitialLoad) {
+      this.extra_info_retry_count = 0;
       this._refreshTorrents();
     }
     this._updateCurrentPage();
@@ -246,18 +247,22 @@ export class Inspector extends EventTarget {
     return torrents.some((tor) => !tor.hasExtraInfo());
   }
 
-  _requestExtraInfo() {
+  _takeExtraInfoRequestSlot() {
     const now = Date.now();
     if (now - this.extra_info_request_time < 3000) {
-      return;
-    }
-    const { controller, torrents } = this;
-    const ids = torrents.map((t) => t.getId());
-    if (ids.length === 0) {
-      return;
+      return false;
     }
     this.extra_info_request_time = now;
     this.extra_info_retry_count += 1;
+    return true;
+  }
+
+  _requestExtraInfo() {
+    const { controller, torrents } = this;
+    const ids = torrents.map((t) => t.getId());
+    if (ids.length === 0 || !this._takeExtraInfoRequestSlot()) {
+      return;
+    }
     controller.updateTorrents(ids, ['id', ...Torrent.Fields.InfoExtra]);
   }
 
@@ -265,9 +270,12 @@ export class Inspector extends EventTarget {
     const { controller, torrents } = this;
     const ids = torrents.map((t) => t.getId());
 
-    if (ids && ids.length > 0) {
+    if (ids.length > 0) {
       const fields = ['id', ...Torrent.Fields.StatsExtra];
-      if (Inspector._needsExtraInfo(torrents)) {
+      if (
+        Inspector._needsExtraInfo(torrents) &&
+        this._takeExtraInfoRequestSlot()
+      ) {
         fields.push(...Torrent.Fields.InfoExtra);
       }
 
@@ -1101,6 +1109,7 @@ export class Inspector extends EventTarget {
       this._requestExtraInfo();
       return;
     }
+    this.extra_info_retry_count = 0;
 
     const n = tor.getFiles().length;
     if (tor !== file_torrent || n !== file_torrent_n) {
