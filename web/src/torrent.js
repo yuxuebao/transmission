@@ -258,7 +258,12 @@ export class Torrent extends EventTarget {
 
   // derived accessors
   hasExtraInfo() {
-    return 'hash_string' in this.fields;
+    const files = this.getFiles();
+    return (
+      'hash_string' in this.fields &&
+      files.length === (this.fields.file_count ?? files.length) &&
+      files.every((file) => 'name' in file)
+    );
   }
   isSeeding() {
     return this.getStatus() === Torrent._StatusSeed;

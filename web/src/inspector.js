@@ -27,6 +27,8 @@ export class Inspector extends EventTarget {
     this.closed = false;
     this.controller = controller;
     this.elements = this._create();
+    this.extra_info_retry_count = 0;
+    this.extra_info_request_time = 0;
     this.current_page = this.elements.info.root;
     this.interval = setInterval(this._refreshTorrents.bind(this), 3000);
     this.name = 'inspector';
@@ -242,6 +244,21 @@ export class Inspector extends EventTarget {
 
   static _needsExtraInfo(torrents) {
     return torrents.some((tor) => !tor.hasExtraInfo());
+  }
+
+  _requestExtraInfo() {
+    const now = Date.now();
+    if (now - this.extra_info_request_time < 3000) {
+      return;
+    }
+    const { controller, torrents } = this;
+    const ids = torrents.map((t) => t.getId());
+    if (ids.length === 0) {
+      return;
+    }
+    this.extra_info_request_time = now;
+    this.extra_info_retry_count += 1;
+    controller.updateTorrents(ids, ['id', ...Torrent.Fields.InfoExtra]);
   }
 
   _refreshTorrents() {
@@ -1043,6 +1060,31 @@ export class Inspector extends EventTarget {
     }
   }
 
+  _showFilesPlaceholder() {
+    const { list } = this.elements.files;
+    const text =
+      this.extra_info_retry_count > 1
+        ? 'Unable to load file list, retrying…'
+        : 'Loading file list…';
+    const [child] = list.children;
+    if (child?.classList.contains('inspector-file-placeholder')) {
+      setTextContent(child, text);
+      return;
+    }
+    while (list.firstChild) {
+      list.firstChild.remove();
+    }
+    this.file_torrent = null;
+    this.file_torrent_n = null;
+    this.file_rows = null;
+    const li = document.createElement('li');
+    li.classList.add('inspector-file-placeholder');
+    li.style.listStyle = 'none';
+    li.style.padding = '5px';
+    setTextContent(li, text);
+    list.append(li);
+  }
+
   _updateFiles() {
     const { list } = this.elements.files;
     const { file_rows, file_torrent, file_torrent_n, torrents } = this;
@@ -1054,6 +1096,12 @@ export class Inspector extends EventTarget {
     }
 
     const [tor] = torrents;
+    if (!tor.hasExtraInfo()) {
+      this._showFilesPlaceholder();
+      this._requestExtraInfo();
+      return;
+    }
+
     const n = tor.getFiles().length;
     if (tor !== file_torrent || n !== file_torrent_n) {
       // rebuild the file list...
