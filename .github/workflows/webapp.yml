@@ -123,6 +123,16 @@ jobs:
               web/public_html/transmission-app.js \
               web/public_html/transmission-app.js.LEGAL.txt \
               web/public_html/transmission-app.js.map
+      - name: Upload rebuilt web assets
+        if: ${{ failure() && github.event_name == 'push' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: rebuilt-web-assets
+          path: |
+            web/public_html/transmission-app.css
+            web/public_html/transmission-app.css.map
+            web/public_html/transmission-app.js
+            web/public_html/transmission-app.js.LEGAL.txt
       - name: Check for changes to generated files
         if: ${{ github.event_name != 'push' }}
         run: |
